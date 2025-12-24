@@ -1,0 +1,18 @@
+# App Configuration
+# Master config file that specifies which modules to load
+
+# Which modules to enable for this app instance
+# Each module will load its own config from configs/{module}_config.yml
+MODULE_CONFIGS:
+  - name: core       # Always required - base settings
+  - name: sessions   # Session management (always required)
+  - name: chat       # Chat/LLM functionality
+  # - name: rag      # RAG pipeline (optional)
+  # - name: storage  # S3 file storage (optional)
+  # - name: search   # Web search (optional)
+
+# Environment-specific overrides
+# These values override the module defaults
+OVERRIDES:
+  debug: false
+  log_level: INFO

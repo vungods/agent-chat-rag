@@ -1,0 +1,12 @@
+# Sessions module configuration
+# Session management settings
+
+# Session limits
+max_sessions_per_user: 100
+max_messages_per_session: 1000
+
+# Clone settings
+clone_include_files: false
+
+# Cleanup
+auto_delete_after_days: 30

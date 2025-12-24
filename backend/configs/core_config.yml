@@ -1,0 +1,11 @@
+# Core module configuration
+# Base settings required by all apps
+
+# App info
+app_name: "AI Chat Agent"
+debug: false
+log_level: INFO
+
+# MongoDB
+mongodb_uri: "mongodb://localhost:27017"
+mongodb_db: "chatdb"
