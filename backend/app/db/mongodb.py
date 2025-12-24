@@ -1,22 +1,23 @@
 """MongoDB connection and database access."""
 
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+import os
 
-from ..config import config
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 _client: AsyncIOMotorClient | None = None
 _db: AsyncIOMotorDatabase | None = None
+
+# Read from env with defaults
+MONGODB_URI = os.environ.get("MONGODB_URI", "mongodb://localhost:27017")
+MONGODB_DB = os.environ.get("MONGODB_DB", "chatdb")
 
 
 async def connect_db() -> AsyncIOMotorDatabase:
     """Initialize MongoDB connection."""
     global _client, _db
 
-    mongodb_uri = config.get("core.mongodb_uri", "mongodb://localhost:27017")
-    mongodb_db = config.get("core.mongodb_db", "chatdb")
-
-    _client = AsyncIOMotorClient(mongodb_uri)
-    _db = _client[mongodb_db]
+    _client = AsyncIOMotorClient(MONGODB_URI)
+    _db = _client[MONGODB_DB]
 
     # Create indexes
     await _db.sessions.create_index("created_at")

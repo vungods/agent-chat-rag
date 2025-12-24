@@ -6,6 +6,7 @@ Follows modular initialization guidelines - conditional module loading.
 """
 
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -16,12 +17,16 @@ from .config import config
 from .db import close_db, connect_db
 from .errors import AppError
 
-# Configure logging based on config
-log_level = config.get("core.log_level", "INFO")
+# Configure logging from env
+log_level = os.environ.get("LOG_LEVEL", "INFO")
 logging.basicConfig(
     level=getattr(logging, log_level), format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
+
+# Suppress noisy third-party loggers
+logging.getLogger("pymongo").setLevel(logging.WARNING)
+logging.getLogger("pymongo.topology").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
@@ -43,8 +48,8 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     """Create and configure FastAPI application."""
-    app_name = config.get("core.app_name", "AI Chat Agent")
-    debug = config.get("core.debug", False)
+    app_name = os.environ.get("APP_NAME", "AI Chat Agent")
+    debug = os.environ.get("DEBUG", "false").lower() == "true"
 
     app = FastAPI(
         title=app_name,
@@ -87,21 +92,18 @@ def create_app() -> FastAPI:
         )
 
     # ========== Conditional Module Loading ==========
-    # Always load sessions (core module)
     if config.is_module_enabled("sessions"):
         from .sessions import router as sessions_router
 
         app.include_router(sessions_router, prefix="/api")
         logger.info("Loaded module: sessions")
 
-    # Chat module (depends on providers)
     if config.is_module_enabled("chat"):
         from .chat import router as chat_router
 
         app.include_router(chat_router, prefix="/api")
         logger.info("Loaded module: chat")
 
-    # RAG module (optional)
     if config.is_module_enabled("rag"):
         try:
             from .rag import router as rag_router
@@ -111,7 +113,6 @@ def create_app() -> FastAPI:
         except ImportError:
             logger.warning("RAG module enabled but not implemented yet")
 
-    # Storage module (optional)
     if config.is_module_enabled("storage"):
         try:
             from .storage import router as storage_router
