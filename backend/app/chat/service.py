@@ -1,20 +1,18 @@
 """Chat service: orchestrates LLM calls with context."""
 
-import os
 from collections.abc import AsyncGenerator
 
-from ..providers import Message as LLMMessage
-from ..providers import get_provider
+from ..core.llm import stream_llm
 from ..sessions import service as session_service
 from . import constants
 
 
-async def build_context(session_id: str) -> list[LLMMessage]:
+async def build_context(session_id: str) -> list[dict]:
     """Build conversation context from recent messages."""
     messages = await session_service.get_recent_messages(
         session_id, limit=constants.MAX_HISTORY_MESSAGES
     )
-    return [LLMMessage(role=m.role, content=m.content) for m in messages]
+    return [{"role": m.role, "content": m.content} for m in messages]
 
 
 async def stream_chat_response(
@@ -24,11 +22,11 @@ async def stream_chat_response(
     model: str = None,
 ) -> AsyncGenerator[str, None]:
     """
-    Stream chat response from LLM.
+    Stream chat response from LLM using LangChain.
 
     1. Save user message
     2. Build context from history
-    3. Call LLM provider with streaming
+    3. Stream response via LangChain
     4. Yield chunks
     5. Save complete assistant message
     """
@@ -47,12 +45,7 @@ async def stream_chat_response(
     context = await build_context(session_id)
 
     # Add current user message
-    context.append(LLMMessage(role="user", content=user_message))
-
-    # Get API key from standard env vars
-    env_var_map = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
-    api_key = os.environ.get(env_var_map.get(provider_name, ""), "")
-    provider = get_provider(provider_name, api_key=api_key)
+    context.append({"role": "user", "content": user_message})
 
     # Determine model from constants if not specified
     if model is None:
@@ -67,11 +60,13 @@ async def stream_chat_response(
     else:
         temperature = constants.ANTHROPIC_TEMPERATURE
 
-    # Stream response
+    # Stream response using LangChain
     full_response = ""
-    for chunk in provider.stream_chat(context, model=model, temperature=temperature):
-        full_response += chunk
-        yield chunk
+    for chunk in stream_llm(provider_name, context, model=model, temperature=temperature):
+        content = chunk.content if hasattr(chunk, "content") else str(chunk)
+        if content:
+            full_response += content
+            yield content
 
     # Save assistant message
     await session_service.add_message(

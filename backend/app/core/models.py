@@ -32,9 +32,12 @@ class Session(BaseModel):
         populate_by_name = True
 
 
-class SessionWithMessages(Session):
+class SessionWithMessages(BaseModel):
     """Session with its messages."""
 
+    id: str
+    created_at: datetime
+    metadata: dict[str, Any] = Field(default_factory=dict)
     messages: list["Message"] = Field(default_factory=list)
 
 

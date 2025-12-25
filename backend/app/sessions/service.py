@@ -1,6 +1,6 @@
 """Session management service."""
 
-from ..db import Message, Session, SessionCreate, SessionWithMessages, get_db
+from ..core import Message, Session, SessionCreate, SessionWithMessages, get_db
 from ..errors import SessionNotFoundError
 from ..utils import safe_execute
 

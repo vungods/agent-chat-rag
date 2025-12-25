@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import config
-from .db import close_db, connect_db
+from .core import close_db, connect_db
 from .errors import AppError
 
 # Configure logging from env
@@ -35,6 +35,12 @@ async def lifespan(app: FastAPI):
     # Startup
     logger.info("Starting up...")
     logger.info(f"Enabled modules: {config.list_modules()}")
+
+    # Initialize tracing (LangSmith)
+    from .core.tracing import init_tracing
+
+    init_tracing()
+
     await connect_db()
     logger.info("Database connected")
 

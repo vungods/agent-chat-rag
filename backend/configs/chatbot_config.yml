@@ -7,7 +7,7 @@ MODULE_CONFIGS:
   - name: core       # Always required - base settings
   - name: sessions   # Session management (always required)
   - name: chat       # Chat/LLM functionality
-  # - name: rag      # RAG pipeline (optional)
+  - name: rag        # RAG pipeline
   # - name: storage  # S3 file storage (optional)
   # - name: search   # Web search (optional)
 
