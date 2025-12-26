@@ -8,7 +8,7 @@ window.CONFIG = {
 
     // API Endpoints
     API_URL: 'https://api.example.com/api',
-    WS_URL: 'wss://api.example.com/ws',
+    WS_URL: 'wss://api.example.com/api/ws',
 
     // Feature Flags
     ENABLE_FILE_UPLOAD: true,
