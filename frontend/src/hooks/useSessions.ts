@@ -22,15 +22,21 @@ export function useSessions() {
 
     // Fetch session with messages
     const fetchSession = useCallback(async (id: string) => {
+        // Skip if already viewing this session
+        if (id === currentSessionId) return
+
+        // Clear current messages immediately for instant feedback
+        setMessages([])
+        setCurrentSessionId(id)
+
         try {
             const res = await fetch(`${config.apiUrl}/sessions/${id}`)
             const data = await res.json()
             setMessages(data.messages || [])
-            setCurrentSessionId(id)
         } catch (err) {
             console.error('Failed to fetch session:', err)
         }
-    }, [setMessages, setCurrentSessionId])
+    }, [currentSessionId, setMessages, setCurrentSessionId])
 
     // Create new session
     const createSession = useCallback(async () => {

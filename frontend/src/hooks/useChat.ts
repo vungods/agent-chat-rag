@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback } from 'react'
+import { useRef, useEffect, useCallback, useState } from 'react'
 import { useApp } from '../contexts/AppContext'
 import { config } from '../config'
 
@@ -14,6 +14,7 @@ export function useChat(sessionId: string | null) {
 
     const wsRef = useRef<WebSocket | null>(null)
     const streamingRef = useRef('')
+    const [isSending, setIsSending] = useState(false)
 
     // Use refs for callbacks to avoid useEffect re-runs
     const addMessageRef = useRef(addMessage)
@@ -54,38 +55,55 @@ export function useChat(sessionId: string | null) {
                 // Reset streaming
                 streamingRef.current = ''
                 setStreamingContentRef.current('')
+                setIsSending(false)
             }
 
             if (data.type === 'error') {
                 console.error('[WebSocket] Chat error:', data.message)
                 streamingRef.current = ''
                 setStreamingContentRef.current('')
+                setIsSending(false)
             }
         }
 
         ws.onerror = (error) => {
             console.error('[WebSocket] Error:', error)
+            setIsSending(false)
         }
 
         ws.onclose = (event) => {
             console.log(`[WebSocket] Disconnected: ${event.code}`)
+            setIsSending(false)
         }
 
         return () => {
             console.log('[WebSocket] Cleaning up...')
             ws.close()
         }
-    }, [sessionId])  // Only reconnect when sessionId changes!
+    }, [sessionId])
 
-    // Send message
+    // Send message - Note: user message is added immediately for UX,
+    // but backend also saves it. We mark it with a temp ID to avoid confusion.
     const sendMessage = useCallback((content: string) => {
         if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
             console.error('[WebSocket] Not connected')
             return
         }
 
-        // Add user message immediately
-        addMessage({ role: 'user', content })
+        if (isSending) {
+            console.warn('[WebSocket] Already sending a message')
+            return
+        }
+
+        setIsSending(true)
+
+        // Add user message immediately for instant feedback
+        // Using timestamp as temp ID to track
+        addMessage({
+            role: 'user',
+            content,
+            id: `temp-${Date.now()}`,
+        })
 
         // Send to server
         wsRef.current.send(JSON.stringify({
@@ -93,12 +111,13 @@ export function useChat(sessionId: string | null) {
             provider,
             model,
         }))
-    }, [provider, model, addMessage])
+    }, [provider, model, addMessage, isSending])
 
     return {
         messages,
         streamingContent,
         sendMessage,
+        isSending,
         isConnected: wsRef.current?.readyState === WebSocket.OPEN,
     }
 }
