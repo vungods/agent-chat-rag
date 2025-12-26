@@ -15,15 +15,26 @@ export function useChat(sessionId: string | null) {
     const wsRef = useRef<WebSocket | null>(null)
     const streamingRef = useRef('')
 
-    // Connect to WebSocket when sessionId changes
+    // Use refs for callbacks to avoid useEffect re-runs
+    const addMessageRef = useRef(addMessage)
+    const setStreamingContentRef = useRef(setStreamingContent)
+
+    // Keep refs updated
+    useEffect(() => {
+        addMessageRef.current = addMessage
+        setStreamingContentRef.current = setStreamingContent
+    }, [addMessage, setStreamingContent])
+
+    // Connect to WebSocket when sessionId changes ONLY
     useEffect(() => {
         if (!sessionId) return
 
+        console.log(`[WebSocket] Connecting to session: ${sessionId}`)
         const ws = new WebSocket(`${config.wsUrl}/chat/${sessionId}`)
         wsRef.current = ws
 
         ws.onopen = () => {
-            console.log('WebSocket connected')
+            console.log('[WebSocket] Connected')
         }
 
         ws.onmessage = (event) => {
@@ -31,40 +42,45 @@ export function useChat(sessionId: string | null) {
 
             if (data.type === 'chunk') {
                 streamingRef.current += data.content
-                setStreamingContent(streamingRef.current)
+                setStreamingContentRef.current(streamingRef.current)
             }
 
             if (data.type === 'done') {
                 // Add complete message to history
-                addMessage({
+                addMessageRef.current({
                     role: 'assistant',
                     content: streamingRef.current,
                 })
                 // Reset streaming
                 streamingRef.current = ''
-                setStreamingContent('')
+                setStreamingContentRef.current('')
             }
 
             if (data.type === 'error') {
-                console.error('Chat error:', data.message)
+                console.error('[WebSocket] Chat error:', data.message)
                 streamingRef.current = ''
-                setStreamingContent('')
+                setStreamingContentRef.current('')
             }
         }
 
-        ws.onclose = () => {
-            console.log('WebSocket disconnected')
+        ws.onerror = (error) => {
+            console.error('[WebSocket] Error:', error)
+        }
+
+        ws.onclose = (event) => {
+            console.log(`[WebSocket] Disconnected: ${event.code}`)
         }
 
         return () => {
+            console.log('[WebSocket] Cleaning up...')
             ws.close()
         }
-    }, [sessionId, addMessage, setStreamingContent])
+    }, [sessionId])  // Only reconnect when sessionId changes!
 
     // Send message
     const sendMessage = useCallback((content: string) => {
         if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-            console.error('WebSocket not connected')
+            console.error('[WebSocket] Not connected')
             return
         }
 
