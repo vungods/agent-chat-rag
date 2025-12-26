@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import config
-from .core import close_db, connect_db
+from .db import close_db, connect_db
 from .errors import AppError
 
 # Configure logging from env

@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncGenerator
 
-from ..core.llm import stream_llm
+from ..llm import stream_llm
 from ..sessions import service as session_service
 from . import constants
 

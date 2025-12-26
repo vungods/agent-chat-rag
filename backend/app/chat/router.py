@@ -5,7 +5,7 @@ import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from ..providers import list_providers
+from ..llm import list_providers
 from . import service
 
 router = APIRouter(tags=["chat"])

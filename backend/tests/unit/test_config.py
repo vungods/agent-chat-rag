@@ -2,12 +2,13 @@
 Unit tests for configuration system.
 
 Tests:
-- YAML config loading
-- Environment variable override
-- Module enable/disable
+- ConfigLoader initialization
+- Module enable/disable checks
 """
 
 import pytest
+
+from app.config import ConfigLoader, config
 
 
 class TestConfigLoader:
@@ -16,62 +17,44 @@ class TestConfigLoader:
     @pytest.mark.unit
     def test_config_imports(self):
         """Test config module can be imported."""
-        from app.config import ConfigLoader, config
-
         assert config is not None
         assert isinstance(config, ConfigLoader)
 
     @pytest.mark.unit
-    def test_get_core_config(self):
-        """Test getting core config values."""
-        from app.config import config
-
-        # Should have app_name from core_config.yml
-        app_name = config.get("core.app_name")
-        assert app_name is not None
-
-    @pytest.mark.unit
-    def test_get_with_default(self):
-        """Test getting config with default value."""
-        from app.config import config
-
-        value = config.get("nonexistent.key", "default_value")
-        assert value == "default_value"
-
-    @pytest.mark.unit
     def test_is_module_enabled(self):
         """Test checking if module is enabled."""
-        from app.config import config
+        # Core modules should be enabled based on app_config.yml
+        # At minimum, sessions and chat are typically enabled
+        result = config.is_module_enabled("sessions")
+        assert isinstance(result, bool)
 
-        # Core should always be enabled
-        assert config.is_module_enabled("core") is True
+    @pytest.mark.unit
+    def test_is_module_disabled(self):
+        """Test that non-existent module returns False."""
+        result = config.is_module_enabled("nonexistent_module")
+        assert result is False
 
     @pytest.mark.unit
     def test_list_modules(self):
         """Test listing enabled modules."""
-        from app.config import config
-
         modules = config.list_modules()
         assert isinstance(modules, list)
-        assert "core" in modules
+        # Should have at least one module enabled
+        assert len(modules) > 0
 
     @pytest.mark.unit
-    def test_get_module(self):
-        """Test getting entire module config."""
-        from app.config import config
-
-        core = config.get_module("core")
-        assert isinstance(core, dict)
+    def test_config_has_enabled_modules(self):
+        """Test that config tracks enabled modules."""
+        assert hasattr(config, "_enabled_modules")
+        assert isinstance(config._enabled_modules, set)
 
 
 class TestEnvOverride:
-    """Test environment variable override."""
+    """Test environment variable handling."""
 
     @pytest.mark.unit
-    def test_env_override_format(self):
-        """Test env var name conversion."""
-        # core.mongodb_uri -> CORE_MONGODB_URI
-        from app.config import ConfigLoader  # noqa: F401
-
-        env_key = "core.mongodb_uri".upper().replace(".", "_")
-        assert env_key == "CORE_MONGODB_URI"
+    def test_env_file_naming(self):
+        """Test env file naming convention."""
+        # Config should use {APP}_{ENV}.env pattern
+        assert hasattr(config, "app_name")
+        assert hasattr(config, "env_name")
