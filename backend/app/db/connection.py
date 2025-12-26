@@ -1,8 +1,11 @@
 """MongoDB connection and database access."""
 
+import logging
 import os
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+
+logger = logging.getLogger(__name__)
 
 _client: AsyncIOMotorClient | None = None
 _db: AsyncIOMotorDatabase | None = None
@@ -13,16 +16,21 @@ MONGODB_DB = os.environ.get("MONGODB_DB", "chatdb")
 
 
 async def connect_db() -> AsyncIOMotorDatabase:
-    """Initialize MongoDB connection."""
+    """Initialize MongoDB connection and run migrations."""
     global _client, _db
 
     _client = AsyncIOMotorClient(MONGODB_URI)
     _db = _client[MONGODB_DB]
 
-    # Create indexes
-    await _db.sessions.create_index("created_at")
-    await _db.messages.create_index([("session_id", 1), ("created_at", 1)])
-    await _db.files.create_index("session_id")
+    # Run pending migrations
+    from .migrations import run_migrations
+
+    try:
+        applied = await run_migrations(_db)
+        if applied:
+            logger.info(f"Applied {len(applied)} migration(s): {applied}")
+    except Exception as e:
+        logger.warning(f"Migration check failed: {e}")
 
     return _db
 
