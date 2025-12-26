@@ -1,15 +1,21 @@
 repos:
+  # Python linting (backend only)
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.9.3
     hooks:
       - id: ruff
         args: [--fix]
+        files: ^backend/
       - id: ruff-format
+        files: ^backend/
 
+  # General hooks (all files)
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^frontend/dist/
       - id: end-of-file-fixer
+        exclude: ^frontend/dist/
       - id: check-yaml
       - id: check-added-large-files

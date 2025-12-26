@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Chat Agent</title>
+
+  <!--
+      Environment Config Loader
+
+      Usage: Set APP and ENV via:
+      1. URL params: ?app=chatbot&env=staging
+      2. Meta tags below (for build-time config)
+      3. Defaults to: chatbot_local
+
+      Config files: public/config/{app}_{env}.js
+    -->
+  <meta name="app" content="chatbot" />
+  <meta name="env" content="local" />
+
+  <script>
+    (function () {
+      // Get APP and ENV from URL params, meta tags, or defaults
+      const urlParams = new URLSearchParams(window.location.search);
+      const app = urlParams.get('app')
+        || document.querySelector('meta[name="app"]')?.content
+        || 'chatbot';
+      const env = urlParams.get('env')
+        || document.querySelector('meta[name="env"]')?.content
+        || 'local';
+
+      // Create and inject config script
+      const script = document.createElement('script');
+      script.src = `/config/${app}_${env}.js`;
+      script.onerror = function () {
+        console.error(`Config file not found: ${script.src}, falling back to local`);
+        const fallback = document.createElement('script');
+        fallback.src = `/config/${app}_local.js`;
+        document.head.appendChild(fallback);
+      };
+      document.head.appendChild(script);
+    })();
+  </script>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+
+</html>
