@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+/* Custom styles */
+body {
+  @apply bg-gray-900 text-gray-100;
+  margin: 0;
+  min-height: 100vh;
+}
+
+#root {
+  @apply w-full h-screen;
+}
