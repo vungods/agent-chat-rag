@@ -7,32 +7,39 @@ from ..utils import safe_execute
 
 
 @safe_execute(reraise=True)
-async def create_session(data: SessionCreate) -> Session:
-    """Create a new session."""
+async def create_session(data: SessionCreate, user_id: str) -> Session:
+    """Create a new session for user."""
     db = get_db()
-    session = Session(metadata=data.metadata)
+    session = Session(metadata=data.metadata, user_id=user_id)
 
     await db.sessions.insert_one(session.model_dump())
     return session
 
 
 @safe_execute(reraise=True)
-async def list_sessions(limit: int = 50, skip: int = 0) -> list[Session]:
-    """List all sessions (excluding deleted), newest first."""
+async def list_sessions(user_id: str, limit: int = 50, skip: int = 0) -> list[Session]:
+    """List user's sessions (excluding deleted), newest first."""
     db = get_db()
 
-    cursor = db.sessions.find(not_deleted_filter()).sort("created_at", -1).skip(skip).limit(limit)
+    cursor = (
+        db.sessions.find({"user_id": user_id, **not_deleted_filter()})
+        .sort("created_at", -1)
+        .skip(skip)
+        .limit(limit)
+    )
     sessions = await cursor.to_list(length=limit)
 
     return [Session(**s) for s in sessions]
 
 
 @safe_execute(reraise=True)
-async def get_session(session_id: str) -> Session:
-    """Get session by ID (excluding deleted)."""
+async def get_session(session_id: str, user_id: str) -> Session:
+    """Get session by ID (must belong to user)."""
     db = get_db()
 
-    session = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
+    session = await db.sessions.find_one(
+        {"id": session_id, "user_id": user_id, **not_deleted_filter()}
+    )
     if not session:
         raise SessionNotFoundError(session_id)
 
@@ -41,12 +48,14 @@ async def get_session(session_id: str) -> Session:
 
 @safe_execute(reraise=True)
 async def get_session_with_messages(
-    session_id: str, message_limit: int = 100
+    session_id: str, user_id: str, message_limit: int = 100
 ) -> SessionWithMessages:
-    """Get session with its messages (excluding deleted)."""
+    """Get session with messages (must belong to user)."""
     db = get_db()
 
-    session = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
+    session = await db.sessions.find_one(
+        {"id": session_id, "user_id": user_id, **not_deleted_filter()}
+    )
     if not session:
         raise SessionNotFoundError(session_id)
 
@@ -61,16 +70,18 @@ async def get_session_with_messages(
 
 
 @safe_execute(reraise=True)
-async def delete_session(session_id: str) -> bool:
-    """Soft delete session and all its messages/files."""
+async def delete_session(session_id: str, user_id: str) -> bool:
+    """Soft delete session (must belong to user)."""
     db = get_db()
 
-    # Check session exists and not already deleted
-    session = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
+    # Check session exists and belongs to user
+    session = await db.sessions.find_one(
+        {"id": session_id, "user_id": user_id, **not_deleted_filter()}
+    )
     if not session:
         raise SessionNotFoundError(session_id)
 
-    # Soft delete in order: messages, files, session
+    # Soft delete
     await db.messages.update_many({"session_id": session_id}, soft_delete_update())
     await db.files.update_many({"session_id": session_id}, soft_delete_update())
     await db.sessions.update_one({"id": session_id}, soft_delete_update())
@@ -79,36 +90,38 @@ async def delete_session(session_id: str) -> bool:
 
 
 @safe_execute(reraise=True)
-async def clone_session(session_id: str) -> Session:
-    """Clone session with all its messages (excluding deleted)."""
+async def clone_session(session_id: str, user_id: str) -> Session:
+    """Clone session (must belong to user)."""
     db = get_db()
 
-    # Get original session (not deleted)
-    original = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
+    original = await db.sessions.find_one(
+        {"id": session_id, "user_id": user_id, **not_deleted_filter()}
+    )
     if not original:
         raise SessionNotFoundError(session_id)
 
-    # Create new session
-    new_session = Session(metadata={**original.get("metadata", {}), "cloned_from": session_id})
+    # Create new session for same user
+    new_session = Session(
+        metadata={**original.get("metadata", {}), "cloned_from": session_id}, user_id=user_id
+    )
     await db.sessions.insert_one(new_session.model_dump())
 
-    # Clone non-deleted messages
+    # Clone messages
     cursor = db.messages.find({"session_id": session_id, **not_deleted_filter()})
     messages = await cursor.to_list(length=1000)
 
     if messages:
-        new_messages = []
-        for m in messages:
-            new_msg = Message(
+        new_messages = [
+            Message(
                 session_id=new_session.id,
                 role=m["role"],
                 content=m["content"],
                 citations=m.get("citations", []),
                 provider=m.get("provider"),
                 model=m.get("model"),
-            )
-            new_messages.append(new_msg.model_dump())
-
+            ).model_dump()
+            for m in messages
+        ]
         await db.messages.insert_many(new_messages)
 
     return new_session
@@ -126,7 +139,7 @@ async def add_message(
     """Add message to session."""
     db = get_db()
 
-    # Verify session exists and not deleted
+    # Verify session exists (no user_id check - internal use from chat router)
     session = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
     if not session:
         raise SessionNotFoundError(session_id)
@@ -146,7 +159,7 @@ async def add_message(
 
 @safe_execute(reraise=True)
 async def get_recent_messages(session_id: str, limit: int = 10) -> list[Message]:
-    """Get recent messages for context (excluding deleted)."""
+    """Get recent messages for context."""
     db = get_db()
 
     cursor = (
@@ -156,5 +169,13 @@ async def get_recent_messages(session_id: str, limit: int = 10) -> list[Message]
     )
     messages = await cursor.to_list(length=limit)
 
-    # Reverse to get chronological order
     return [Message(**m) for m in reversed(messages)]
+
+
+async def verify_session_ownership(session_id: str, user_id: str) -> bool:
+    """Verify user owns the session (for WebSocket auth)."""
+    db = get_db()
+    session = await db.sessions.find_one(
+        {"id": session_id, "user_id": user_id, **not_deleted_filter()}
+    )
+    return session is not None

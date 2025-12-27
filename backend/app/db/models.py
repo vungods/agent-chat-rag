@@ -35,6 +35,7 @@ class Session(SoftDeleteMixin):
     """Session entity."""
 
     id: str = Field(default_factory=generate_id)
+    user_id: str = ""  # FK to users
     created_at: datetime = Field(default_factory=datetime.utcnow)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
