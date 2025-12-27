@@ -1,3 +1,10 @@
+"""
+AI Chat Agent - FastAPI Backend
+
+Main application entry point.
+Follows modular initialization guidelines - conditional module loading.
+"""
+
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -13,7 +20,8 @@ from .errors import AppError
 # Configure logging from env
 log_level = os.environ.get("LOG_LEVEL", "INFO")
 logging.basicConfig(
-    level=getattr(logging, log_level), format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    level=getattr(logging, log_level),
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
@@ -22,12 +30,59 @@ logging.getLogger("pymongo").setLevel(logging.WARNING)
 logging.getLogger("pymongo.topology").setLevel(logging.WARNING)
 
 
+def _register_routers(app: FastAPI) -> list[str]:
+    """
+    Register API routers based on enabled modules.
+
+    Returns list of loaded module names.
+    """
+    loaded = []
+
+    # Auth is always loaded
+    from .auth import router as auth_router
+
+    app.include_router(auth_router, prefix="/api")
+    loaded.append("auth")
+
+    # Models router (always loaded)
+    from .models import router as models_router
+
+    app.include_router(models_router)
+    loaded.append("models")
+
+    # Conditional modules
+    if config.is_module_enabled("sessions"):
+        from .files import router as files_router
+        from .sessions import router as sessions_router
+
+        app.include_router(sessions_router, prefix="/api")
+        app.include_router(files_router, prefix="/api")
+        loaded.extend(["sessions", "files"])
+
+    if config.is_module_enabled("chat"):
+        from .chat import router as chat_router
+
+        app.include_router(chat_router, prefix="/api")
+        loaded.append("chat")
+
+    if config.is_module_enabled("rag"):
+        try:
+            from .rag import router as rag_router
+
+            app.include_router(rag_router, prefix="/api")
+            loaded.append("rag")
+        except ImportError:
+            logger.warning("RAG module enabled but not implemented")
+
+    return loaded
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     # Startup
     logger.info("Starting up...")
-    logger.info(f"Enabled modules: {config.list_modules()}")
+    logger.info("Enabled modules: %s", config.list_modules())
 
     # Initialize tracing (LangSmith)
     from .core.tracing import init_tracing
@@ -58,7 +113,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=app_name,
         description="AI Chat Agent with multi-provider LLM support",
-        version="0.1.0",
+        version="1.0.0",
         lifespan=lifespan,
         debug=debug,
     )
@@ -95,59 +150,18 @@ def create_app() -> FastAPI:
             },
         )
 
-    # ========== Conditional Module Loading ==========
-    # Auth is always loaded
-    from .auth import router as auth_router
-
-    app.include_router(auth_router, prefix="/api")
-    logger.info("Loaded module: auth")
-
-    if config.is_module_enabled("sessions"):
-        from .sessions import router as sessions_router
-
-        app.include_router(sessions_router, prefix="/api")
-        logger.info("Loaded module: sessions")
-
-        # Files module depends on sessions (same db)
-        from .files import router as files_router
-
-        app.include_router(files_router, prefix="/api")
-        logger.info("Loaded module: files")
-
-    if config.is_module_enabled("chat"):
-        from .chat import router as chat_router
-
-        app.include_router(chat_router, prefix="/api")
-        logger.info("Loaded module: chat")
-
-    from .models import router as models_router
-
-    app.include_router(models_router)
-
-    if config.is_module_enabled("rag"):
-        try:
-            from .rag import router as rag_router
-
-            app.include_router(rag_router, prefix="/api")
-            logger.info("Loaded module: rag")
-        except ImportError:
-            logger.warning("RAG module enabled but not implemented yet")
-
-    if config.is_module_enabled("storage"):
-        try:
-            from .storage import router as storage_router
-
-            app.include_router(storage_router, prefix="/api")
-            logger.info("Loaded module: storage")
-        except ImportError:
-            logger.warning("Storage module enabled but not implemented yet")
+    # Register routers
+    loaded_modules = _register_routers(app)
+    for module in loaded_modules:
+        logger.info("Loaded module: %s", module)
 
     # Health check
     @app.get("/health")
     async def health_check():
         return {
             "status": "healthy",
-            "modules": config.list_modules(),
+            "version": "1.0.0",
+            "modules": loaded_modules,
         }
 
     @app.get("/api/config/modules")
