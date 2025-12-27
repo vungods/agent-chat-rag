@@ -53,7 +53,8 @@ export function Sidebar() {
     }
 
     const formatDate = (dateStr: string) => {
-        const date = new Date(dateStr)
+        const isoStr = dateStr.endsWith('Z') ? dateStr : dateStr + 'Z'
+        const date = new Date(isoStr)
         const now = new Date()
         const diffMs = now.getTime() - date.getTime()
         const diffMins = Math.floor(diffMs / 60000)
@@ -165,7 +166,7 @@ export function Sidebar() {
 
                                 <div className="flex-1 min-w-0">
                                     <p className={`font-medium truncate ${isActive ? 'text-white' : 'text-gray-300'}`}>
-                                        {session.metadata?.title || 'New Chat'}
+                                        {(session.metadata?.title as string) || 'New Chat'}
                                     </p>
                                     <p className="text-xs text-gray-500 truncate">
                                         {formatDate(session.created_at)}

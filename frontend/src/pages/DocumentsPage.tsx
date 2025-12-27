@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { useFiles, type FileDocument } from '../hooks/useFiles'
+import { useFiles } from '../hooks/useFiles'
 import { FileUploadModal } from '../components/common'
 import { DocumentIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon, ArrowPathIcon } from '@heroicons/react/24/outline'
 import { DocumentTextIcon } from '@heroicons/react/24/solid'
