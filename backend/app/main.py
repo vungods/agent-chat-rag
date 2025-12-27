@@ -98,6 +98,12 @@ def create_app() -> FastAPI:
         )
 
     # ========== Conditional Module Loading ==========
+    # Auth is always loaded
+    from .auth import router as auth_router
+
+    app.include_router(auth_router, prefix="/api")
+    logger.info("Loaded module: auth")
+
     if config.is_module_enabled("sessions"):
         from .sessions import router as sessions_router
 

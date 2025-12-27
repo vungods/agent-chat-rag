@@ -12,6 +12,16 @@ def generate_id() -> str:
     return str(uuid.uuid4())
 
 
+# ============ Soft Delete Mixin ============
+
+
+class SoftDeleteMixin(BaseModel):
+    """Mixin for soft delete fields."""
+
+    is_deleted: bool = False
+    deleted_at: datetime | None = None
+
+
 # ============ Session Models ============
 
 
@@ -21,10 +31,11 @@ class SessionCreate(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class Session(BaseModel):
+class Session(SoftDeleteMixin):
     """Session entity."""
 
     id: str = Field(default_factory=generate_id)
+    user_id: str = ""  # FK to users
     created_at: datetime = Field(default_factory=datetime.utcnow)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -60,7 +71,7 @@ class MessageCreate(BaseModel):
     model: str | None = None
 
 
-class Message(BaseModel):
+class Message(SoftDeleteMixin):
     """Message entity."""
 
     id: str = Field(default_factory=generate_id)
@@ -83,7 +94,7 @@ class FileUpload(BaseModel):
     content_type: str
 
 
-class FileMetadata(BaseModel):
+class FileMetadata(SoftDeleteMixin):
     """File metadata entity."""
 
     id: str = Field(default_factory=generate_id)
@@ -93,7 +104,23 @@ class FileMetadata(BaseModel):
     content_type: str
     size_bytes: int
     chunk_count: int = 0
+    status: Literal["uploading", "indexing", "ready", "error"] = "uploading"
+    error_message: str | None = None
+    indexed_at: datetime | None = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+# ============ Query Helpers ============
+
+
+def not_deleted_filter() -> dict:
+    """Standard filter to exclude soft-deleted records."""
+    return {"is_deleted": {"$ne": True}}
+
+
+def soft_delete_update() -> dict:
+    """Standard update for soft deleting a record."""
+    return {"$set": {"is_deleted": True, "deleted_at": datetime.utcnow()}}
 
 
 # Forward reference update
