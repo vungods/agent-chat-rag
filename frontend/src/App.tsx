@@ -1,12 +1,15 @@
+import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { AppProvider, useApp } from './contexts/AppContext'
 import { Sidebar } from './components/Sidebar'
 import { ChatArea } from './components/ChatArea'
 import { ProviderSelector } from './components/ProviderSelector'
+import { LoginPage } from './pages/LoginPage'
 import { useState } from 'react'
-import { Bars3Icon, XMarkIcon } from '@heroicons/react/24/outline'
+import { Bars3Icon, XMarkIcon, ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline'
 
 function AppLayout() {
   const { currentSessionId } = useApp()
+  const { user, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   return (
@@ -50,8 +53,20 @@ function AppLayout() {
             </h2>
           </div>
 
-          <div className="flex-shrink-0">
+          <div className="flex items-center gap-4">
             <ProviderSelector />
+
+            {/* User menu */}
+            <div className="flex items-center gap-2 text-gray-400">
+              <span className="text-sm hidden sm:inline">{user?.email}</span>
+              <button
+                onClick={logout}
+                className="p-2 hover:bg-gray-700 rounded-lg transition-colors"
+                title="Logout"
+              >
+                <ArrowRightOnRectangleIcon className="w-5 h-5" />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -62,11 +77,33 @@ function AppLayout() {
   )
 }
 
-function App() {
+function AuthenticatedApp() {
+  const { user, isLoading } = useAuth()
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
+        <div className="text-white">Loading...</div>
+      </div>
+    )
+  }
+
+  if (!user) {
+    return <LoginPage />
+  }
+
   return (
     <AppProvider>
       <AppLayout />
     </AppProvider>
+  )
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <AuthenticatedApp />
+    </AuthProvider>
   )
 }
 
