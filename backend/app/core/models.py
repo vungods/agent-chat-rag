@@ -1,15 +1,15 @@
 """Pydantic models for database entities."""
 
-import uuid
 from datetime import datetime
 from typing import Any, Literal
 
+from bson import ObjectId
 from pydantic import BaseModel, Field
 
 
 def generate_id() -> str:
-    """Generate unique ID."""
-    return str(uuid.uuid4())
+    """Generate MongoDB ObjectId as string."""
+    return str(ObjectId())
 
 
 # ============ Session Models ============

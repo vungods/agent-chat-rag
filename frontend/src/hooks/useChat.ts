@@ -1,6 +1,7 @@
 import { useRef, useEffect, useCallback, useState } from 'react'
 import { useApp } from '../contexts/AppContext'
 import { config } from '../config'
+import type { ToolType } from '../components/InputBar'
 
 export function useChat(sessionId: string | null) {
     const {
@@ -82,9 +83,8 @@ export function useChat(sessionId: string | null) {
         }
     }, [sessionId])
 
-    // Send message - Note: user message is added immediately for UX,
-    // but backend also saves it. We mark it with a temp ID to avoid confusion.
-    const sendMessage = useCallback((content: string) => {
+    // Send message with optional tool selection
+    const sendMessage = useCallback((content: string, tool?: ToolType) => {
         if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
             console.error('[WebSocket] Not connected')
             return
@@ -98,19 +98,21 @@ export function useChat(sessionId: string | null) {
         setIsSending(true)
 
         // Add user message immediately for instant feedback
-        // Using timestamp as temp ID to track
         addMessage({
             role: 'user',
             content,
             id: `temp-${Date.now()}`,
         })
 
-        // Send to server
+        // Send to server with tool selection
         wsRef.current.send(JSON.stringify({
             content,
             provider,
             model,
+            tool: tool || 'none',  // none | websearch | knowledge
         }))
+
+        console.log(`[WebSocket] Sent message with tool: ${tool || 'none'}`)
     }, [provider, model, addMessage, isSending])
 
     return {

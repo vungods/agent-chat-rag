@@ -48,21 +48,28 @@ FILES_SCHEMA = {
         "bsonType": "object",
         "required": [
             "id",
-            "session_id",
             "filename",
-            "s3_key",
             "content_type",
             "size_bytes",
             "created_at",
         ],
         "properties": {
             "id": {"bsonType": "string", "description": "UUID primary key"},
-            "session_id": {"bsonType": "string", "description": "FK to sessions.id"},
+            "user_id": {"bsonType": ["string", "null"], "description": "FK to users.id"},
+            "session_id": {
+                "bsonType": ["string", "null"],
+                "description": "FK to sessions.id (optional)",
+            },
             "filename": {"bsonType": "string", "description": "Original filename"},
-            "s3_key": {"bsonType": "string", "description": "S3 object key"},
+            "storage_path": {"bsonType": ["string", "null"], "description": "Local storage path"},
+            "s3_key": {
+                "bsonType": ["string", "null"],
+                "description": "S3 object key (if using S3)",
+            },
             "content_type": {"bsonType": "string", "description": "MIME type"},
             "size_bytes": {"bsonType": "int", "description": "File size"},
-            "chunk_count": {"bsonType": "int", "description": "Chunks indexed in Qdrant"},
+            "status": {"bsonType": "string", "description": "Processing status"},
+            "chunk_count": {"bsonType": ["int", "null"], "description": "Chunks indexed in Qdrant"},
             "created_at": {"bsonType": "date", "description": "Upload time"},
         },
     }

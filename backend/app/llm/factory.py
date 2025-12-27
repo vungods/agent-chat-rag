@@ -8,12 +8,13 @@ Usage:
     llm = get_llm("openai")
     response = llm.invoke("Hello!")
 
-    # Streaming
-    for chunk in stream_llm("openai", "Hello!"):
+    # Streaming (async)
+    async for chunk in astream_llm("openai", messages):
         print(chunk.content)
 """
 
 import os
+from collections.abc import AsyncGenerator
 from typing import Literal
 
 from langchain_core.language_models import BaseChatModel
@@ -51,6 +52,7 @@ def get_llm(
             api_key=os.environ.get("OPENAI_API_KEY"),
             temperature=temperature,
             max_tokens=max_tokens,
+            streaming=True,  # Enable streaming
             **kwargs,
         )
 
@@ -62,6 +64,7 @@ def get_llm(
             api_key=os.environ.get("ANTHROPIC_API_KEY"),
             temperature=temperature,
             max_tokens=max_tokens,
+            streaming=True,  # Enable streaming
             **kwargs,
         )
 
@@ -69,22 +72,8 @@ def get_llm(
         raise ValueError(f"Unknown provider: {provider}. Available: openai, anthropic")
 
 
-def stream_llm(provider: ProviderName, messages: list, model: str = None, **kwargs):
-    """
-    Stream response from LLM.
-
-    Args:
-        provider: LLM provider name
-        messages: List of messages (dicts with role/content)
-        model: Model name
-        **kwargs: LLM config
-
-    Yields:
-        Response chunks
-    """
-    llm = get_llm(provider, model=model, **kwargs)
-
-    # Convert message dicts to LangChain messages
+def _convert_messages(messages: list):
+    """Convert message dicts to LangChain messages."""
     lc_messages = []
     for msg in messages:
         role = msg.get("role", "user")
@@ -96,9 +85,47 @@ def stream_llm(provider: ProviderName, messages: list, model: str = None, **kwar
             lc_messages.append(AIMessage(content=content))
         else:
             lc_messages.append(HumanMessage(content=content))
+    return lc_messages
 
-    # Stream response
+
+def stream_llm(provider: ProviderName, messages: list, model: str = None, **kwargs):
+    """
+    Stream response from LLM (sync version).
+
+    Args:
+        provider: LLM provider name
+        messages: List of messages (dicts with role/content)
+        model: Model name
+        **kwargs: LLM config
+
+    Yields:
+        Response chunks
+    """
+    llm = get_llm(provider, model=model, **kwargs)
+    lc_messages = _convert_messages(messages)
     yield from llm.stream(lc_messages)
+
+
+async def astream_llm(
+    provider: ProviderName, messages: list, model: str = None, **kwargs
+) -> AsyncGenerator:
+    """
+    Async stream response from LLM.
+
+    Args:
+        provider: LLM provider name
+        messages: List of messages (dicts with role/content)
+        model: Model name
+        **kwargs: LLM config
+
+    Yields:
+        Response chunks (async)
+    """
+    llm = get_llm(provider, model=model, **kwargs)
+    lc_messages = _convert_messages(messages)
+
+    async for chunk in llm.astream(lc_messages):
+        yield chunk
 
 
 def list_providers() -> list[str]:

@@ -1,0 +1,77 @@
+# ============================================
+# Full Stack Docker Compose
+# ============================================
+# Usage:
+#   docker compose up              # Start all services
+#   docker compose up --build      # Rebuild and start
+#   docker compose down -v         # Stop and remove volumes
+#
+# Services:
+#   - frontend: http://localhost:3000
+#   - backend:  http://localhost:8000
+#   - mongodb:  localhost:27017
+#   - qdrant:   http://localhost:6333/dashboard
+
+services:
+  # =====================================
+  # Frontend (React/Vite)
+  # =====================================
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_BASE_URL=http://localhost:8000
+    depends_on:
+      - backend
+
+  # =====================================
+  # Backend (FastAPI)
+  # =====================================
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/${APP:-chatbot}_${ENV:-local}.env
+    environment:
+      - APP=${APP:-chatbot}
+      - ENV=${ENV:-local}
+      # Override for Docker network
+      - MONGODB_URI=mongodb://mongodb:27017
+      - QDRANT_URL=http://qdrant:6333
+      - UPLOAD_DIR=/app/data/uploads
+    depends_on:
+      mongodb:
+        condition: service_started
+      qdrant:
+        condition: service_started
+    volumes:
+      - ./backend/data/uploads:/app/data/uploads
+    command: >
+      sh -c "sleep 3 && python -m app.db.migrations.runner migrate && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  # =====================================
+  # MongoDB
+  # =====================================
+  mongodb:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  # =====================================
+  # Qdrant (Vector Database)
+  # =====================================
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+
+volumes:
+  mongo-data:
+  qdrant-data:

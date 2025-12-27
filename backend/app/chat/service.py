@@ -1,10 +1,20 @@
-"""Chat service: orchestrates LLM calls with context."""
+"""Chat service: orchestrates LLM calls using chain pipelines.
 
+Refactored to use chains module for cleaner architecture.
+"""
+
+import logging
 from collections.abc import AsyncGenerator
+from typing import Literal
 
-from ..llm import stream_llm
+from ..chains import ChainRequest, get_chain
 from ..sessions import service as session_service
 from . import constants
+
+logger = logging.getLogger(__name__)
+
+# Tool types
+ToolType = Literal["none", "websearch", "knowledge"]
 
 
 async def build_context(session_id: str) -> list[dict]:
@@ -20,15 +30,17 @@ async def stream_chat_response(
     user_message: str,
     provider_name: str = None,
     model: str = None,
+    tool: ToolType = "none",
 ) -> AsyncGenerator[str, None]:
     """
-    Stream chat response from LLM using LangChain.
+    Stream chat response using chain pipelines.
 
+    Flow:
     1. Save user message
-    2. Build context from history
-    3. Stream response via LangChain
-    4. Yield chunks
-    5. Save complete assistant message
+    2. Get appropriate chain based on tool
+    3. Build request with history
+    4. Stream via chain
+    5. Save assistant response
     """
     # Use default provider if not specified
     if provider_name is None:
@@ -41,32 +53,38 @@ async def stream_chat_response(
         content=user_message,
     )
 
-    # Build context
-    context = await build_context(session_id)
+    # Get session info
+    session = await session_service.get_session_internal(session_id)
+    user_id = session.user_id if session else "demo-user-001"
 
-    # Add current user message
-    context.append({"role": "user", "content": user_message})
+    # Build message history
+    messages = await build_context(session_id)
 
-    # Determine model from constants if not specified
-    if model is None:
-        if provider_name == "openai":
-            model = constants.OPENAI_DEFAULT_MODEL
-        else:
-            model = constants.ANTHROPIC_DEFAULT_MODEL
+    # Get appropriate chain based on tool selection with specified provider
+    chain = get_chain(tool, provider=provider_name, model=model)
 
-    # Get temperature from constants
-    if provider_name == "openai":
-        temperature = constants.OPENAI_TEMPERATURE
-    else:
-        temperature = constants.ANTHROPIC_TEMPERATURE
+    logger.info("=" * 60)
+    logger.info("[Chat] Using chain: %s for tool: %s", chain.name, tool)
+    logger.info("[Chat] User: %s", user_message[:100])
+    logger.info("=" * 60)
 
-    # Stream response using LangChain
+    # Build chain request
+    request = ChainRequest(
+        user_message=user_message,
+        session_id=session_id,
+        user_id=user_id,
+        messages=messages,
+        metadata={
+            "provider": provider_name,
+            "model": model,
+        },
+    )
+
+    # Stream response from chain
     full_response = ""
-    for chunk in stream_llm(provider_name, context, model=model, temperature=temperature):
-        content = chunk.content if hasattr(chunk, "content") else str(chunk)
-        if content:
-            full_response += content
-            yield content
+    async for chunk in chain.astream(request):
+        full_response += chunk
+        yield chunk
 
     # Save assistant message
     await session_service.add_message(
@@ -76,3 +94,42 @@ async def stream_chat_response(
         provider=provider_name,
         model=model,
     )
+
+    logger.info("[Chat] Response complete (%d chars)", len(full_response))
+
+
+# Legacy functions (for backward compatibility)
+async def search_knowledge_base(user_id: str, query: str) -> str:
+    """Search user's knowledge base documents."""
+    try:
+        from ..files.processor import search_user_documents
+
+        results = await search_user_documents(
+            user_id=user_id,
+            query=query,
+            top_k=5,
+        )
+
+        if not results:
+            return ""
+
+        context_parts = []
+        for r in results:
+            context_parts.append(f"[{r['filename']}]:\n{r['text']}")
+
+        return "\n\n---\n\n".join(context_parts)
+
+    except Exception as e:
+        logger.warning("Knowledge search failed: %s", e)
+        return ""
+
+
+async def web_search(query: str) -> str:
+    """Perform web search using abstract search module."""
+    try:
+        from ..search.factory import search_for_context
+
+        return await search_for_context(query, max_results=5)
+    except Exception as e:
+        logger.warning("Web search failed: %s", e)
+        return ""

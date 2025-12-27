@@ -1,10 +1,3 @@
-"""
-AI Chat Agent - FastAPI Backend
-
-Main application entry point.
-Follows modular initialization guidelines - conditional module loading.
-"""
-
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -40,6 +33,11 @@ async def lifespan(app: FastAPI):
     from .core.tracing import init_tracing
 
     init_tracing()
+
+    # Initialize search module
+    from .search import init_search
+
+    init_search()
 
     await connect_db()
     logger.info("Database connected")
@@ -110,11 +108,21 @@ def create_app() -> FastAPI:
         app.include_router(sessions_router, prefix="/api")
         logger.info("Loaded module: sessions")
 
+        # Files module depends on sessions (same db)
+        from .files import router as files_router
+
+        app.include_router(files_router, prefix="/api")
+        logger.info("Loaded module: files")
+
     if config.is_module_enabled("chat"):
         from .chat import router as chat_router
 
         app.include_router(chat_router, prefix="/api")
         logger.info("Loaded module: chat")
+
+    from .models import router as models_router
+
+    app.include_router(models_router)
 
     if config.is_module_enabled("rag"):
         try:

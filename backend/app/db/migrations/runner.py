@@ -1,19 +1,26 @@
 """
 Migration runner with version tracking.
 
+Supports two types of migrations:
+- schema/: Structural changes (collections, indexes)
+- data/: Data seeds and transformations
+
 Usage:
-    python -m app.db.migrations.runner migrate    # Apply all pending migrations
-    python -m app.db.migrations.runner rollback   # Rollback last migration
-    python -m app.db.migrations.runner status     # Show migration status
+    python -m app.db.migrations.runner migrate             # Apply all pending
+    python -m app.db.migrations.runner migrate --type schema  # Schema only
+    python -m app.db.migrations.runner migrate --type data    # Data only
+    python -m app.db.migrations.runner rollback            # Rollback last
+    python -m app.db.migrations.runner status              # Show status
 """
 
+import argparse
 import asyncio
 import importlib
 import logging
 import os
-import sys
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -22,6 +29,9 @@ logger = logging.getLogger(__name__)
 # Migration history collection
 MIGRATION_COLLECTION = "_migrations"
 
+# Migration types
+MigrationType = Literal["schema", "data", "all"]
+
 
 async def get_applied_migrations(db: AsyncIOMotorDatabase) -> list[str]:
     """Get list of applied migration IDs."""
@@ -29,12 +39,15 @@ async def get_applied_migrations(db: AsyncIOMotorDatabase) -> list[str]:
     return [doc["migration_id"] async for doc in cursor]
 
 
-async def mark_migration_applied(db: AsyncIOMotorDatabase, migration_id: str, description: str):
+async def mark_migration_applied(
+    db: AsyncIOMotorDatabase, migration_id: str, description: str, migration_type: str
+):
     """Record that a migration was applied."""
     await db[MIGRATION_COLLECTION].insert_one(
         {
             "migration_id": migration_id,
             "description": description,
+            "type": migration_type,
             "applied_at": datetime.utcnow(),
         }
     )
@@ -45,36 +58,63 @@ async def mark_migration_rolled_back(db: AsyncIOMotorDatabase, migration_id: str
     await db[MIGRATION_COLLECTION].delete_one({"migration_id": migration_id})
 
 
-def discover_migrations() -> list[str]:
-    """Discover all migration files in order."""
+def discover_migrations(migration_type: MigrationType = "all") -> list[tuple[str, str]]:
+    """
+    Discover all migration files in order.
+
+    Returns list of (type, name) tuples.
+    """
     migrations_dir = Path(__file__).parent
-    migration_files = sorted(f.stem for f in migrations_dir.glob("[0-9][0-9][0-9]_*.py"))
-    return migration_files
+    results = []
+
+    # Determine which directories to scan
+    dirs_to_scan = []
+    if migration_type in ("all", "schema"):
+        dirs_to_scan.append(("schema", migrations_dir / "schema"))
+    if migration_type in ("all", "data"):
+        dirs_to_scan.append(("data", migrations_dir / "data"))
+
+    for mtype, mdir in dirs_to_scan:
+        if mdir.exists():
+            # Match YYYYMMDD_NNN_*.py pattern
+            files = sorted(
+                f.stem for f in mdir.glob("[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_*.py")
+            )
+            for f in files:
+                results.append((mtype, f))
+
+    # Sort by filename (date-based naming ensures correct order)
+    # Schema migrations run before data migrations on same date
+    results.sort(key=lambda x: (x[1], 0 if x[0] == "schema" else 1))
+
+    return results
 
 
-def load_migration(name: str):
+def load_migration(migration_type: str, name: str):
     """Load a migration module."""
-    return importlib.import_module(f".{name}", package="app.db.migrations")
+    return importlib.import_module(f".{migration_type}.{name}", package="app.db.migrations")
 
 
-async def run_migrations(db: AsyncIOMotorDatabase) -> list[str]:
+async def run_migrations(
+    db: AsyncIOMotorDatabase, migration_type: MigrationType = "all"
+) -> list[str]:
     """Run all pending migrations."""
     applied = await get_applied_migrations(db)
-    all_migrations = discover_migrations()
-    pending = [m for m in all_migrations if m not in applied]
+    all_migrations = discover_migrations(migration_type)
+    pending = [(t, n) for t, n in all_migrations if n not in applied]
 
     if not pending:
         logger.info("No pending migrations")
         return []
 
     results = []
-    for name in pending:
-        logger.info(f"Applying migration: {name}")
-        module = load_migration(name)
+    for mtype, name in pending:
+        logger.info(f"Applying [{mtype}] migration: {name}")
+        module = load_migration(mtype, name)
 
         try:
             await module.up(db)
-            await mark_migration_applied(db, name, getattr(module, "DESCRIPTION", ""))
+            await mark_migration_applied(db, name, getattr(module, "DESCRIPTION", ""), mtype)
             results.append(name)
             logger.info(f"✓ Applied: {name}")
         except Exception as e:
@@ -99,8 +139,12 @@ async def rollback_migration(
         logger.error(f"Migration {target} not found in history")
         return None
 
-    logger.info(f"Rolling back: {target}")
-    module = load_migration(target)
+    # Find migration type from history
+    doc = await db[MIGRATION_COLLECTION].find_one({"migration_id": target})
+    mtype = doc.get("type", "schema") if doc else "schema"
+
+    logger.info(f"Rolling back [{mtype}]: {target}")
+    module = load_migration(mtype, target)
 
     try:
         await module.down(db)
@@ -115,8 +159,9 @@ async def rollback_migration(
 async def get_migration_status(db: AsyncIOMotorDatabase) -> dict:
     """Get migration status."""
     applied = await get_applied_migrations(db)
-    all_migrations = discover_migrations()
-    pending = [m for m in all_migrations if m not in applied]
+    all_migrations = discover_migrations("all")
+    all_names = [n for _, n in all_migrations]
+    pending = [n for n in all_names if n not in applied]
 
     return {
         "applied": applied,
@@ -127,50 +172,40 @@ async def get_migration_status(db: AsyncIOMotorDatabase) -> dict:
 
 # CLI entry point
 async def main():
-    """
-    CLI for migration management.
-
-    Usage:
-        APP=chatbot ENV=local python -m app.db.migrations.runner migrate
-        APP=chatbot ENV=staging python -m app.db.migrations.runner status
-    """
+    """CLI for migration management."""
     from ..connection import close_db, connect_db
+
+    parser = argparse.ArgumentParser(description="Database migration runner")
+    parser.add_argument("command", choices=["migrate", "rollback", "status"])
+    parser.add_argument("--type", choices=["schema", "data", "all"], default="all")
+    parser.add_argument("--target", help="Specific migration to rollback")
+
+    args = parser.parse_args()
 
     # Log environment info
     app = os.environ.get("APP", "chatbot")
     env = os.environ.get("ENV", "local")
     print(f"[{app}_{env}] Migration runner")
 
-    if len(sys.argv) < 2:
-        print(__doc__)
-        sys.exit(1)
-
-    command = sys.argv[1]
     db = await connect_db()
 
     try:
-        if command == "migrate":
-            applied = await run_migrations(db)
+        if args.command == "migrate":
+            applied = await run_migrations(db, args.type)
             print(f"Applied {len(applied)} migration(s)")
 
-        elif command == "rollback":
-            target = sys.argv[2] if len(sys.argv) > 2 else None
-            rolled_back = await rollback_migration(db, target)
+        elif args.command == "rollback":
+            rolled_back = await rollback_migration(db, args.target)
             if rolled_back:
                 print(f"Rolled back: {rolled_back}")
 
-        elif command == "status":
+        elif args.command == "status":
             status = await get_migration_status(db)
             print(f"Applied: {len(status['applied'])}/{status['total']}")
             for m in status["applied"]:
                 print(f"  ✓ {m}")
             for m in status["pending"]:
                 print(f"  ○ {m}")
-
-        else:
-            print(f"Unknown command: {command}")
-            print(__doc__)
-            sys.exit(1)
 
     finally:
         await close_db()
