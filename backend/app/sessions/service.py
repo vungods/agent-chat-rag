@@ -1,6 +1,7 @@
 """Session management service."""
 
 from ..db import Message, Session, SessionCreate, SessionWithMessages, get_db
+from ..db.models import not_deleted_filter, soft_delete_update
 from ..errors import SessionNotFoundError
 from ..utils import safe_execute
 
@@ -17,10 +18,10 @@ async def create_session(data: SessionCreate) -> Session:
 
 @safe_execute(reraise=True)
 async def list_sessions(limit: int = 50, skip: int = 0) -> list[Session]:
-    """List all sessions, newest first."""
+    """List all sessions (excluding deleted), newest first."""
     db = get_db()
 
-    cursor = db.sessions.find().sort("created_at", -1).skip(skip).limit(limit)
+    cursor = db.sessions.find(not_deleted_filter()).sort("created_at", -1).skip(skip).limit(limit)
     sessions = await cursor.to_list(length=limit)
 
     return [Session(**s) for s in sessions]
@@ -28,10 +29,10 @@ async def list_sessions(limit: int = 50, skip: int = 0) -> list[Session]:
 
 @safe_execute(reraise=True)
 async def get_session(session_id: str) -> Session:
-    """Get session by ID."""
+    """Get session by ID (excluding deleted)."""
     db = get_db()
 
-    session = await db.sessions.find_one({"id": session_id})
+    session = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
     if not session:
         raise SessionNotFoundError(session_id)
 
@@ -42,14 +43,18 @@ async def get_session(session_id: str) -> Session:
 async def get_session_with_messages(
     session_id: str, message_limit: int = 100
 ) -> SessionWithMessages:
-    """Get session with its messages."""
+    """Get session with its messages (excluding deleted)."""
     db = get_db()
 
-    session = await db.sessions.find_one({"id": session_id})
+    session = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
     if not session:
         raise SessionNotFoundError(session_id)
 
-    cursor = db.messages.find({"session_id": session_id}).sort("created_at", 1).limit(message_limit)
+    cursor = (
+        db.messages.find({"session_id": session_id, **not_deleted_filter()})
+        .sort("created_at", 1)
+        .limit(message_limit)
+    )
     messages = await cursor.to_list(length=message_limit)
 
     return SessionWithMessages(**session, messages=[Message(**m) for m in messages])
@@ -57,29 +62,29 @@ async def get_session_with_messages(
 
 @safe_execute(reraise=True)
 async def delete_session(session_id: str) -> bool:
-    """Delete session and all its messages/files."""
+    """Soft delete session and all its messages/files."""
     db = get_db()
 
-    # Check session exists
-    session = await db.sessions.find_one({"id": session_id})
+    # Check session exists and not already deleted
+    session = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
     if not session:
         raise SessionNotFoundError(session_id)
 
-    # Delete in order: messages, files, session
-    await db.messages.delete_many({"session_id": session_id})
-    await db.files.delete_many({"session_id": session_id})
-    await db.sessions.delete_one({"id": session_id})
+    # Soft delete in order: messages, files, session
+    await db.messages.update_many({"session_id": session_id}, soft_delete_update())
+    await db.files.update_many({"session_id": session_id}, soft_delete_update())
+    await db.sessions.update_one({"id": session_id}, soft_delete_update())
 
     return True
 
 
 @safe_execute(reraise=True)
 async def clone_session(session_id: str) -> Session:
-    """Clone session with all its messages."""
+    """Clone session with all its messages (excluding deleted)."""
     db = get_db()
 
-    # Get original session
-    original = await db.sessions.find_one({"id": session_id})
+    # Get original session (not deleted)
+    original = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
     if not original:
         raise SessionNotFoundError(session_id)
 
@@ -87,8 +92,8 @@ async def clone_session(session_id: str) -> Session:
     new_session = Session(metadata={**original.get("metadata", {}), "cloned_from": session_id})
     await db.sessions.insert_one(new_session.model_dump())
 
-    # Clone messages
-    cursor = db.messages.find({"session_id": session_id})
+    # Clone non-deleted messages
+    cursor = db.messages.find({"session_id": session_id, **not_deleted_filter()})
     messages = await cursor.to_list(length=1000)
 
     if messages:
@@ -121,8 +126,8 @@ async def add_message(
     """Add message to session."""
     db = get_db()
 
-    # Verify session exists
-    session = await db.sessions.find_one({"id": session_id})
+    # Verify session exists and not deleted
+    session = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
     if not session:
         raise SessionNotFoundError(session_id)
 
@@ -141,10 +146,14 @@ async def add_message(
 
 @safe_execute(reraise=True)
 async def get_recent_messages(session_id: str, limit: int = 10) -> list[Message]:
-    """Get recent messages for context."""
+    """Get recent messages for context (excluding deleted)."""
     db = get_db()
 
-    cursor = db.messages.find({"session_id": session_id}).sort("created_at", -1).limit(limit)
+    cursor = (
+        db.messages.find({"session_id": session_id, **not_deleted_filter()})
+        .sort("created_at", -1)
+        .limit(limit)
+    )
     messages = await cursor.to_list(length=limit)
 
     # Reverse to get chronological order
