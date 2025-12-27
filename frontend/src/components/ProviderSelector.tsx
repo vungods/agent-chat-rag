@@ -1,8 +1,25 @@
 import { useApp } from '../contexts/AppContext'
 
 const PROVIDERS = [
-    { id: 'openai', name: 'OpenAI', models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4-turbo'] },
-    { id: 'anthropic', name: 'Anthropic', models: ['claude-3-5-sonnet-latest', 'claude-3-opus-latest'] },
+    {
+        id: 'openai',
+        name: 'OpenAI',
+        models: [
+            { id: 'gpt-4o', name: 'GPT-4o' },
+            { id: 'gpt-4o-mini', name: 'GPT-4o Mini' },
+            { id: 'o1-preview', name: 'o1 Preview' },
+            { id: 'o1-mini', name: 'o1 Mini' },
+        ]
+    },
+    {
+        id: 'anthropic',
+        name: 'Claude',
+        models: [
+            { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet' },
+            { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku' },
+            { id: 'claude-3-opus-20240229', name: 'Claude 3 Opus' },
+        ]
+    },
 ]
 
 export function ProviderSelector() {
@@ -13,15 +30,15 @@ export function ProviderSelector() {
     const handleProviderChange = (newProvider: string) => {
         setProvider(newProvider)
         const p = PROVIDERS.find(pr => pr.id === newProvider)
-        if (p) setModel(p.models[0])
+        if (p) setModel(p.models[0].id)
     }
 
     return (
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
             <select
                 value={provider}
                 onChange={(e) => handleProviderChange(e.target.value)}
-                className="bg-gray-700 text-white text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="bg-gray-700/80 text-white text-sm rounded-lg px-3 py-2 border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all cursor-pointer hover:bg-gray-600/80"
             >
                 {PROVIDERS.map(p => (
                     <option key={p.id} value={p.id}>{p.name}</option>
@@ -31,10 +48,10 @@ export function ProviderSelector() {
             <select
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                className="bg-gray-700 text-white text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="bg-gray-700/80 text-white text-sm rounded-lg px-3 py-2 border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all cursor-pointer hover:bg-gray-600/80"
             >
                 {currentProvider.models.map(m => (
-                    <option key={m} value={m}>{m}</option>
+                    <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
             </select>
         </div>
