@@ -41,6 +41,11 @@ async def lifespan(app: FastAPI):
 
     init_tracing()
 
+    # Initialize search module
+    from .search import init_search
+
+    init_search()
+
     await connect_db()
     logger.info("Database connected")
 
@@ -109,6 +114,12 @@ def create_app() -> FastAPI:
 
         app.include_router(sessions_router, prefix="/api")
         logger.info("Loaded module: sessions")
+
+        # Files module depends on sessions (same db)
+        from .files import router as files_router
+
+        app.include_router(files_router, prefix="/api")
+        logger.info("Loaded module: files")
 
     if config.is_module_enabled("chat"):
         from .chat import router as chat_router

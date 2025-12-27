@@ -1,26 +1,9 @@
 import { useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
+import { useFiles, type FileDocument } from '../hooks/useFiles'
 import { FileUploadModal } from '../components/common'
-import { DocumentIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline'
+import { DocumentIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon, ArrowPathIcon } from '@heroicons/react/24/outline'
 import { DocumentTextIcon } from '@heroicons/react/24/solid'
-
-// Placeholder document type - will come from backend later
-interface Document {
-    id: string
-    filename: string
-    size_bytes: number
-    status: 'uploading' | 'processing' | 'indexing' | 'ready' | 'error'
-    chunk_count: number
-    created_at: string
-    error_message?: string
-}
-
-// Mock data - will be replaced with API calls
-const MOCK_DOCUMENTS: Document[] = [
-    { id: '1', filename: 'product-manual.pdf', size_bytes: 2500000, status: 'ready', chunk_count: 42, created_at: '2024-01-15T10:30:00Z' },
-    { id: '2', filename: 'company-policy.docx', size_bytes: 150000, status: 'ready', chunk_count: 12, created_at: '2024-01-14T15:20:00Z' },
-    { id: '3', filename: 'research-paper.pdf', size_bytes: 5200000, status: 'indexing', chunk_count: 0, created_at: '2024-01-16T09:00:00Z' },
-]
 
 const STATUS_CONFIG = {
     uploading: { color: 'text-blue-400', bg: 'bg-blue-500/20', label: 'Uploading' },
@@ -43,31 +26,22 @@ function formatDate(dateStr: string) {
 
 export function DocumentsPage() {
     const { user } = useAuth()
-    const [documents, setDocuments] = useState<Document[]>(MOCK_DOCUMENTS)
+    const { files, loading, error, uploadFiles, deleteFile, refresh } = useFiles()
     const [showUploadModal, setShowUploadModal] = useState(false)
     const [searchQuery, setSearchQuery] = useState('')
 
-    const filteredDocs = documents.filter(doc =>
+    const filteredDocs = files.filter(doc =>
         doc.filename.toLowerCase().includes(searchQuery.toLowerCase())
     )
 
-    const handleUpload = async (files: File[]) => {
-        console.log('Uploading files:', files.map(f => f.name))
-        // TODO: Implement actual upload
-        const newDocs: Document[] = files.map((f, i) => ({
-            id: `new-${Date.now()}-${i}`,
-            filename: f.name,
-            size_bytes: f.size,
-            status: 'processing' as const,
-            chunk_count: 0,
-            created_at: new Date().toISOString(),
-        }))
-        setDocuments(prev => [...newDocs, ...prev])
+    const handleUpload = async (filesToUpload: File[]) => {
+        await uploadFiles(filesToUpload)
     }
 
-    const handleDelete = (id: string) => {
-        // TODO: Implement actual delete
-        setDocuments(prev => prev.filter(d => d.id !== id))
+    const handleDelete = async (id: string) => {
+        if (confirm('Delete this document?')) {
+            await deleteFile(id)
+        }
     }
 
     return (
@@ -78,16 +52,25 @@ export function DocumentsPage() {
                     <div>
                         <h1 className="text-xl font-bold text-white">Documents</h1>
                         <p className="text-sm text-gray-500">
-                            {documents.length} documents • {user?.email}
+                            {files.length} documents • {user?.email}
                         </p>
                     </div>
-                    <button
-                        onClick={() => setShowUploadModal(true)}
-                        className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white font-medium rounded-xl transition-all"
-                    >
-                        <PlusIcon className="w-5 h-5" />
-                        Upload
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={refresh}
+                            className="p-2 hover:bg-gray-700 rounded-lg transition-colors"
+                            title="Refresh"
+                        >
+                            <ArrowPathIcon className="w-5 h-5 text-gray-400" />
+                        </button>
+                        <button
+                            onClick={() => setShowUploadModal(true)}
+                            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white font-medium rounded-xl transition-all"
+                        >
+                            <PlusIcon className="w-5 h-5" />
+                            Upload
+                        </button>
+                    </div>
                 </div>
 
                 {/* Search */}
@@ -105,7 +88,22 @@ export function DocumentsPage() {
 
             {/* Content */}
             <div className="flex-1 overflow-y-auto p-6">
-                {filteredDocs.length === 0 ? (
+                {loading ? (
+                    /* Loading State */
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {[1, 2, 3].map(i => (
+                            <div key={i} className="h-32 bg-gray-800/50 rounded-xl animate-pulse" />
+                        ))}
+                    </div>
+                ) : error ? (
+                    /* Error State */
+                    <div className="text-center py-8">
+                        <p className="text-red-400">{error}</p>
+                        <button onClick={refresh} className="mt-2 text-blue-400 hover:underline">
+                            Try again
+                        </button>
+                    </div>
+                ) : filteredDocs.length === 0 ? (
                     /* Empty State */
                     <div className="flex flex-col items-center justify-center h-full text-center">
                         <div className="w-16 h-16 rounded-2xl bg-gray-800 flex items-center justify-center mb-4">
@@ -160,7 +158,7 @@ export function DocumentsPage() {
                                                 {doc.chunk_count} chunks
                                             </span>
                                         )}
-                                        {doc.status === 'indexing' && (
+                                        {(doc.status === 'indexing' || doc.status === 'processing') && (
                                             <div className="w-4 h-4 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
                                         )}
                                     </div>

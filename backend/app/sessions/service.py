@@ -46,6 +46,17 @@ async def get_session(session_id: str, user_id: str) -> Session:
     return Session(**session)
 
 
+async def get_session_internal(session_id: str) -> Session | None:
+    """Get session by ID (internal use, no user check)."""
+    db = get_db()
+
+    session = await db.sessions.find_one({"id": session_id, **not_deleted_filter()})
+    if not session:
+        return None
+
+    return Session(**session)
+
+
 @safe_execute(reraise=True)
 async def get_session_with_messages(
     session_id: str, user_id: str, message_limit: int = 100
