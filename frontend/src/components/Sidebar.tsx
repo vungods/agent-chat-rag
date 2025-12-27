@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useSessions } from '../hooks/useSessions'
-import { PlusIcon, TrashIcon, DocumentDuplicateIcon, ChatBubbleLeftRightIcon } from '@heroicons/react/24/outline'
+import { useApp } from '../contexts/AppContext'
+import { PlusIcon, TrashIcon, DocumentDuplicateIcon, ChatBubbleLeftRightIcon, DocumentTextIcon } from '@heroicons/react/24/outline'
 import { SparklesIcon } from '@heroicons/react/24/solid'
 
 export function Sidebar() {
+    const { currentView, setCurrentView, setCurrentSessionId, setMessages } = useApp()
     const {
         sessions,
         loading,
@@ -20,10 +22,16 @@ export function Sidebar() {
     const handleCreate = async () => {
         setIsCreating(true)
         try {
+            setCurrentView('chat')
             await createSession()
         } finally {
             setIsCreating(false)
         }
+    }
+
+    const handleSelectSession = (id: string) => {
+        setCurrentView('chat')
+        fetchSession(id)
     }
 
     const handleDelete = (e: React.MouseEvent, id: string) => {
@@ -36,6 +44,12 @@ export function Sidebar() {
     const handleClone = (e: React.MouseEvent, id: string) => {
         e.stopPropagation()
         cloneSession(id)
+    }
+
+    const handleDocumentsClick = () => {
+        setCurrentView('documents')
+        setCurrentSessionId(null)
+        setMessages([])
     }
 
     const formatDate = (dateStr: string) => {
@@ -72,6 +86,23 @@ export function Sidebar() {
                 </div>
             </div>
 
+            {/* Documents Nav */}
+            <div className="p-3 border-b border-gray-800">
+                <button
+                    onClick={handleDocumentsClick}
+                    className={`
+                        w-full flex items-center gap-3 px-4 py-3 rounded-xl
+                        font-medium transition-all duration-200
+                        ${currentView === 'documents'
+                            ? 'bg-blue-600/20 text-blue-400 border border-blue-600/50'
+                            : 'text-gray-400 hover:text-white hover:bg-gray-800'}
+                    `}
+                >
+                    <DocumentTextIcon className="w-5 h-5" />
+                    Documents
+                </button>
+            </div>
+
             {/* New Chat Button */}
             <div className="p-3">
                 <button
@@ -106,46 +137,44 @@ export function Sidebar() {
                     </div>
                 ) : (
                     sessions.map(session => {
-                        const isActive = currentSessionId === session.id
+                        const isActive = currentView === 'chat' && currentSessionId === session.id
                         const isHovered = hoveredId === session.id
-                        const title = (session.metadata as { title?: string })?.title || 'New Chat'
 
                         return (
                             <div
                                 key={session.id}
-                                onClick={() => fetchSession(session.id)}
+                                onClick={() => handleSelectSession(session.id)}
                                 onMouseEnter={() => setHoveredId(session.id)}
                                 onMouseLeave={() => setHoveredId(null)}
                                 className={`
-                                    group flex items-center justify-between p-3 rounded-xl cursor-pointer
+                                    group flex items-center gap-3 p-3 rounded-xl cursor-pointer
                                     transition-all duration-200
                                     ${isActive
-                                        ? 'bg-gray-800 border border-gray-700 shadow-md'
-                                        : 'hover:bg-gray-800/50 border border-transparent'}
+                                        ? 'bg-gray-800 border border-gray-700'
+                                        : 'hover:bg-gray-800/50'}
                                 `}
                             >
-                                <div className="flex-1 min-w-0 flex items-center gap-3">
-                                    <div className={`
-                                        w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0
-                                        ${isActive
-                                            ? 'bg-gradient-to-br from-emerald-500 to-emerald-700'
-                                            : 'bg-gray-700'}
-                                    `}>
-                                        <ChatBubbleLeftRightIcon className="w-4 h-4 text-white" />
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className={`truncate text-sm font-medium ${isActive ? 'text-white' : 'text-gray-300'}`}>
-                                            {title}
-                                        </div>
-                                        <div className="text-xs text-gray-500">
-                                            {formatDate(session.created_at)}
-                                        </div>
-                                    </div>
+                                <div className={`
+                                    w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0
+                                    ${isActive
+                                        ? 'bg-gradient-to-br from-blue-500 to-blue-600'
+                                        : 'bg-gray-800'}
+                                `}>
+                                    <ChatBubbleLeftRightIcon className={`w-5 h-5 ${isActive ? 'text-white' : 'text-gray-500'}`} />
+                                </div>
+
+                                <div className="flex-1 min-w-0">
+                                    <p className={`font-medium truncate ${isActive ? 'text-white' : 'text-gray-300'}`}>
+                                        {session.metadata?.title || 'New Chat'}
+                                    </p>
+                                    <p className="text-xs text-gray-500 truncate">
+                                        {formatDate(session.created_at)}
+                                    </p>
                                 </div>
 
                                 {/* Actions */}
-                                {(isHovered || isActive) && (
-                                    <div className="flex gap-1 ml-2 animate-fadeIn">
+                                {(isActive || isHovered) && (
+                                    <div className="flex gap-1">
                                         <button
                                             onClick={(e) => handleClone(e, session.id)}
                                             className="p-1.5 hover:bg-gray-700 rounded-lg transition-colors"
@@ -170,9 +199,9 @@ export function Sidebar() {
 
             {/* Footer */}
             <div className="p-3 border-t border-gray-800">
-                <div className="text-xs text-gray-600 text-center">
+                <p className="text-center text-xs text-gray-600">
                     {sessions.length} conversation{sessions.length !== 1 ? 's' : ''}
-                </div>
+                </p>
             </div>
         </div>
     )

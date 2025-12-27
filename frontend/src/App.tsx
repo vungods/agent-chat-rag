@@ -2,13 +2,14 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { AppProvider, useApp } from './contexts/AppContext'
 import { Sidebar } from './components/Sidebar'
 import { ChatArea } from './components/ChatArea'
+import { DocumentsPage } from './pages/DocumentsPage'
 import { ProviderSelector } from './components/ProviderSelector'
 import { LoginPage } from './pages/LoginPage'
 import { useState } from 'react'
 import { Bars3Icon, XMarkIcon, ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline'
 
 function AppLayout() {
-  const { currentSessionId } = useApp()
+  const { currentSessionId, currentView } = useApp()
   const { user, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -49,12 +50,12 @@ function AppLayout() {
             </button>
 
             <h2 className="text-white font-medium truncate">
-              {currentSessionId ? 'Chat' : 'AI Chat Agent'}
+              {currentView === 'documents' ? 'Documents' : (currentSessionId ? 'Chat' : 'AI Chat Agent')}
             </h2>
           </div>
 
           <div className="flex items-center gap-4">
-            <ProviderSelector />
+            {currentView === 'chat' && <ProviderSelector />}
 
             {/* User menu */}
             <div className="flex items-center gap-2 text-gray-400">
@@ -70,8 +71,12 @@ function AppLayout() {
           </div>
         </header>
 
-        {/* Chat */}
-        <ChatArea sessionId={currentSessionId} />
+        {/* Main Content - conditional based on currentView */}
+        {currentView === 'documents' ? (
+          <DocumentsPage />
+        ) : (
+          <ChatArea sessionId={currentSessionId} />
+        )}
       </div>
     </div>
   )

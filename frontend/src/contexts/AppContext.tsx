@@ -5,7 +5,14 @@ import type { Session, Message } from '../types'
 // Re-export types for convenience
 export type { Session, Message }
 
+// View types
+export type ViewType = 'chat' | 'documents'
+
 interface AppContextType {
+    // Navigation
+    currentView: ViewType
+    setCurrentView: (view: ViewType) => void
+
     // Sessions
     sessions: Session[]
     setSessions: (sessions: Session[]) => void
@@ -31,6 +38,9 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | null>(null)
 
 export function AppProvider({ children }: { children: ReactNode }) {
+    // Navigation
+    const [currentView, setCurrentView] = useState<ViewType>('chat')
+
     // Sessions
     const [sessions, setSessions] = useState<Session[]>([])
     const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
@@ -50,6 +60,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     return (
         <AppContext.Provider value={{
+            currentView, setCurrentView,
             sessions, setSessions,
             currentSessionId, setCurrentSessionId,
             messages, setMessages, addMessage,
