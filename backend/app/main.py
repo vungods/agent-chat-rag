@@ -1,10 +1,3 @@
-"""
-AI Chat Agent - FastAPI Backend
-
-Main application entry point.
-Follows modular initialization guidelines - conditional module loading.
-"""
-
 import logging
 import os
 from contextlib import asynccontextmanager
