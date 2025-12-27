@@ -60,8 +60,8 @@ async def stream_chat_response(
     # Build message history
     messages = await build_context(session_id)
 
-    # Get appropriate chain based on tool selection
-    chain = get_chain(tool)
+    # Get appropriate chain based on tool selection with specified provider
+    chain = get_chain(tool, provider=provider_name, model=model)
 
     logger.info("=" * 60)
     logger.info("[Chat] Using chain: %s for tool: %s", chain.name, tool)

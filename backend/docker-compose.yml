@@ -1,16 +1,26 @@
 services:
-  # backend:
-  #   build: ./backend
-  #   ports:
-  #     - "8000:8000"
-  #   env_file:
-  #     - .env
-  #   depends_on:
-  #     - mongodb
-  #     - qdrant
-  #   volumes:
-  #     - ./backend:/app
-  #   command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+  backend:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - ${APP:-chatbot}_${ENV:-local}.env
+    environment:
+      - APP=${APP:-chatbot}
+      - ENV=${ENV:-local}
+      # Override MongoDB/Qdrant URIs for Docker network
+      - MONGODB_URI=mongodb://mongodb:27017
+      - QDRANT_URL=http://qdrant:6333
+      - UPLOAD_DIR=/app/data/uploads
+    depends_on:
+      mongodb:
+        condition: service_started
+      qdrant:
+        condition: service_started
+    volumes:
+      - ./data/uploads:/app/data/uploads
+    command: >
+      sh -c "sleep 3 && python -m app.db.migrations.runner migrate && uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
   mongodb:
     image: mongo:7

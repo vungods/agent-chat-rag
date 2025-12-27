@@ -22,20 +22,35 @@ _CHAINS: dict[str, type[AbstractChain]] = {
 }
 
 
-def get_chain(tool: ToolType) -> AbstractChain:
+def get_chain(tool: ToolType, provider: str = None, model: str = None) -> AbstractChain:
     """
     Get appropriate chain for tool selection.
 
     Args:
         tool: Tool type ("none", "knowledge", "websearch")
+        provider: LLM provider name (openai, anthropic)
+        model: Model name (optional)
 
     Returns:
         Chain instance
     """
-    chain_class = _CHAINS.get(tool, ChatChain)
-    chain = chain_class()
+    from ..llm import get_llm
 
-    logger.info("[Router] Selected chain: %s for tool: %s", chain.name, tool)
+    chain_class = _CHAINS.get(tool, ChatChain)
+
+    # Create LLM with specified provider
+    llm = None
+    if provider:
+        llm = get_llm(provider, model=model)
+
+    chain = chain_class(llm=llm)
+
+    logger.info(
+        "[Router] Selected chain: %s for tool: %s, provider: %s",
+        chain.name,
+        tool,
+        provider or "default",
+    )
     return chain
 
 

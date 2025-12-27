@@ -127,6 +127,10 @@ def create_app() -> FastAPI:
         app.include_router(chat_router, prefix="/api")
         logger.info("Loaded module: chat")
 
+    from .models import router as models_router
+
+    app.include_router(models_router)
+
     if config.is_module_enabled("rag"):
         try:
             from .rag import router as rag_router
