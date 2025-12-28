@@ -4,7 +4,7 @@
 
 A full-stack AI chat application with multi-provider LLM support, document RAG, and web search capabilities.
 
-<video src="https://github.com/vungods/iiinc-takehome-assignment/raw/refs/heads/main/docs/demo.mp4" controls width="100%"></video>
+https://github.com/user-attachments/assets/7862bb6d-1294-46b8-8ae6-fd3a76b22c43
 
 ## Features
 
@@ -146,6 +146,9 @@ docker compose up -d mongodb qdrant
         │ Claude  │  │ Vector  │  │ Search  │
         └─────────┘  └─────────┘  └─────────┘
 ```
+
+
+
 
 ---
 
