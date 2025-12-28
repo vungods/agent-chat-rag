@@ -4,7 +4,8 @@
 
 A full-stack AI chat application with multi-provider LLM support, document RAG, and web search capabilities.
 
-![Demo](docs/demo.gif)
+<!-- Add demo video: docs/demo.mp4 or docs/demo.gif -->
+> 🎬 **Demo video coming soon**
 
 ## Features
 
@@ -27,38 +28,61 @@ A full-stack AI chat application with multi-provider LLM support, document RAG, 
 | LLM | LangChain, OpenAI, Anthropic |
 | Document Processing | Docling |
 
-## Quick Start
+---
+
+## 🚀 Quick Start (Docker)
 
 ### Prerequisites
 - Docker & Docker Compose
-- OpenAI API key
+- OpenAI API key (required)
 - Anthropic API key (optional)
 
-### 1. Clone and Configure
+### Step 1: Clone Repository
 
 ```bash
 git clone https://github.com/vungods/iiinc-takehome-assignment.git
 cd iiinc-takehome-assignment
+```
 
-# Copy example environment file
+### Step 2: Configure Environment
+
+This project uses a multi-app config pattern: `{app}_{env}.env`
+
+```bash
+# Copy the example config for the chatbot app + local environment
 cp backend/chatbot_local.env.example backend/chatbot_local.env
 
 # Edit and add your API keys
 nano backend/chatbot_local.env
 ```
 
-### 2. Start Services
+> 💡 **Why `chatbot_local.env`?**
+> The naming pattern `{app}_{env}.env` allows running multiple apps (chatbot, worker, admin) with different environments (local, staging, production). Docker Compose is pre-configured to use `chatbot_local.env` by default.
+
+**Required keys in `chatbot_local.env`:**
+```bash
+OPENAI_API_KEY=sk-your-openai-key
+ANTHROPIC_API_KEY=sk-ant-your-anthropic-key  # optional
+SEARCH_PROVIDER=serper
+SERPER_API_KEY=your-serper-key
+```
+
+### Step 3: Start All Services
 
 ```bash
 docker compose up --build
 ```
 
-### 3. Access Application
+Wait for all services to start (first build takes ~5 minutes).
 
-- **Frontend**: http://localhost:3000
-- **Backend API**: http://localhost:8000
-- **API Docs**: http://localhost:8000/docs
-- **Qdrant Dashboard**: http://localhost:6333/dashboard
+### Step 4: Access Application
+
+| Service | URL |
+|---------|-----|
+| **Frontend** | http://localhost:3000 |
+| **Backend API** | http://localhost:8000 |
+| **API Docs (Swagger)** | http://localhost:8000/docs |
+| **Qdrant Dashboard** | http://localhost:6333/dashboard |
 
 ### Demo Account
 
@@ -67,37 +91,46 @@ Email: demo@example.com
 Password: demo123
 ```
 
-## Project Structure
+---
 
+## 🛠️ Local Development (Without Docker)
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# Set environment variables (REQUIRED)
+export APP=chatbot ENV=local
+
+# Run migrations (one time)
+python -m app.db.migrations.runner migrate
+
+# Start server
+uvicorn app.main:app --reload --port 8000
 ```
-├── backend/                 # FastAPI backend
-│   ├── app/
-│   │   ├── auth/           # JWT authentication
-│   │   ├── chains/         # LangChain pipelines
-│   │   ├── chat/           # WebSocket chat
-│   │   ├── files/          # Document upload & processing
-│   │   ├── models/         # LLM model management
-│   │   ├── sessions/       # Session CRUD
-│   │   ├── search/         # Web search integration
-│   │   └── rag/            # RAG/vector search
-│   ├── configs/            # YAML configurations
-│   └── tests/              # Pytest tests
-│
-├── frontend/               # React frontend
-│   └── src/
-│       ├── api/            # API client layer
-│       ├── components/     # React components
-│       ├── contexts/       # Auth & App state
-│       ├── hooks/          # Custom hooks
-│       └── pages/          # Page components
-│
-├── docs/                   # Documentation
-│   ├── BACKEND.md          # Backend architecture
-│   ├── FRONTEND.md         # Frontend architecture
-│   └── DB.md               # Database schema
-│
-└── docker-compose.yml      # Full stack deployment
+
+> ⚠️ **Important**: You must set `APP` and `ENV` environment variables before running the backend.
+
+### Frontend
+
+```bash
+cd frontend
+npm install && npm run dev
 ```
+
+Frontend will be available at http://localhost:5173
+
+### Required Services
+
+```bash
+# Start MongoDB and Qdrant only
+docker compose up -d mongodb qdrant
+```
+
+---
 
 ## Architecture
 
@@ -115,102 +148,25 @@ Password: demo123
         └─────────┘  └─────────┘  └─────────┘
 ```
 
-## API Endpoints
-
-### Authentication
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/login` | Login with email/password |
-| POST | `/api/auth/register` | Register new user |
-
-### Sessions
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/sessions` | List user sessions |
-| POST | `/api/sessions` | Create new session |
-| GET | `/api/sessions/{id}` | Get session with messages |
-| DELETE | `/api/sessions/{id}` | Delete session |
-| POST | `/api/sessions/{id}/clone` | Clone session |
-
-### Chat (WebSocket)
-| Endpoint | Description |
-|----------|-------------|
-| `ws://host/api/ws/chat/{session_id}` | Streaming chat |
-
-### Files
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/files` | List user files |
-| POST | `/api/files` | Upload file |
-| DELETE | `/api/files/{id}` | Delete file |
-
-### Models
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/models` | List available models |
-| GET | `/api/models/preference` | Get user preference |
-| PUT | `/api/models/preference` | Set user preference |
-
-## Development
-
-### Backend
-
-```bash
-cd backend
-pip install -r requirements.txt
-
-# Run migrations
-python -m app.db.migrations.runner migrate
-
-# Start server
-uvicorn app.main:app --reload --port 8000
-
-# Run tests
-pytest tests/ -v
-```
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
+---
 
 ## Testing
 
 ```bash
-# Backend unit tests
 cd backend
-pytest tests/unit/ -v
-
-# Backend integration tests
-pytest tests/integration/ -v
-
-# Run all tests
 pytest tests/ -v --cov=app
 ```
 
-## Environment Variables
-
-```bash
-# Required
-OPENAI_API_KEY=sk-...
-MONGODB_URI=mongodb://localhost:27017
-MONGODB_DB=chatdb
-
-# Optional
-ANTHROPIC_API_KEY=sk-ant-...
-QDRANT_URL=http://localhost:6333
-JWT_SECRET=your-secret-key
-LOG_LEVEL=INFO
-```
+---
 
 ## Documentation
 
-- [Backend Architecture](docs/BACKEND.md)
-- [Frontend Architecture](docs/FRONTEND.md)
-- [Database Schema](docs/DB.md)
+For detailed information, see:
+
+- **[Backend Architecture](docs/BACKEND.md)** - API endpoints, modules, environment variables
+- **[Frontend Architecture](docs/FRONTEND.md)** - Components, hooks, configuration
+- **[Database Schema](docs/DB.md)** - MongoDB collections and indexes
+- **[Design Decisions](DESIGN.md)** - Tradeoffs and architecture choices
 
 ## License
 
