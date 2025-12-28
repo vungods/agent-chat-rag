@@ -278,6 +278,7 @@ migrations/
 
 ### AI/ML Enhancements
 - **Hybrid document processing** - MarkItDown (fast) + Docling (accurate)
+- **Multilingual document support** - Detect input language for better indexing and retrieval accuracy
 - **Query classification** - Route queries to optimized prompts
 - **MCP Tools** - Model Context Protocol for agent tool integration
 
