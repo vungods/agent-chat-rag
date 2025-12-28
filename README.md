@@ -4,8 +4,7 @@
 
 A full-stack AI chat application with multi-provider LLM support, document RAG, and web search capabilities.
 
-<!-- Add demo video: docs/demo.mp4 or docs/demo.gif -->
-> 🎬 **Demo video coming soon**
+<video src="https://github.com/vungods/iiinc-takehome-assignment/raw/refs/heads/main/docs/demo.mp4" controls width="100%"></video>
 
 ## Features
 
