@@ -49,6 +49,7 @@ interface AppContextType {
     // Models from API
     availableProviders: ProviderModels[]
     loadingModels: boolean
+    loadingPreference: boolean
 
     // Streaming
     streamingContent: string
@@ -92,6 +93,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Streaming
     const [streamingContent, setStreamingContent] = useState('')
 
+    // Preference loading state
+    const [loadingPreference, setLoadingPreference] = useState(true)
+
     // Fetch models from API
     useEffect(() => {
         async function fetchModels() {
@@ -113,8 +117,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Fetch user preference from API
     useEffect(() => {
         async function fetchPreference() {
-            if (!token) return
+            if (!token) {
+                setLoadingPreference(false)
+                return
+            }
             try {
+                setLoadingPreference(true)
                 const res = await fetch(`${API_BASE}/api/models/preference`, {
                     headers: { Authorization: `Bearer ${token}` }
                 })
@@ -128,6 +136,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 }
             } catch (err) {
                 console.error('Failed to fetch preference:', err)
+            } finally {
+                setLoadingPreference(false)
             }
         }
         fetchPreference()
@@ -179,6 +189,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             model, setModel,
             availableProviders,
             loadingModels,
+            loadingPreference,
             streamingContent, setStreamingContent,
         }}>
             {children}

@@ -57,7 +57,7 @@ export function DocumentsPage() {
                     </div>
                     <div className="flex items-center gap-2">
                         <button
-                            onClick={refresh}
+                            onClick={() => refresh()}
                             className="p-2 hover:bg-gray-700 rounded-lg transition-colors"
                             title="Refresh"
                         >
@@ -99,7 +99,7 @@ export function DocumentsPage() {
                     /* Error State */
                     <div className="text-center py-8">
                         <p className="text-red-400">{error}</p>
-                        <button onClick={refresh} className="mt-2 text-blue-400 hover:underline">
+                        <button onClick={() => refresh()} className="mt-2 text-blue-400 hover:underline">
                             Try again
                         </button>
                     </div>
