@@ -1,6 +1,6 @@
 # Backend Architecture
 
-> FastAPI backend with modular structure. Xem [DB.md](./DB.md) cho schema, [FRONTEND.md](./FRONTEND.md) cho client integration.
+> FastAPI backend with modular structure. See [DB.md](./DB.md) for schema, [FRONTEND.md](./FRONTEND.md) for client integration.
 
 ---
 

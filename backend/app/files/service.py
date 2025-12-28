@@ -4,6 +4,7 @@ Handles file upload, storage, and database operations.
 Files are organized by user_id in the uploads directory.
 """
 
+import asyncio
 import logging
 import os
 from datetime import datetime
@@ -37,10 +38,10 @@ async def upload_file(
     Upload and process a file.
 
     1. Save to disk in user's folder
-    2. Create DB record
-    3. Process and index to Qdrant (async)
+    2. Create DB record with 'processing' status
+    3. Return immediately - processing continues in background
 
-    Returns: File document
+    Returns: File document (with processing status)
     """
     db = get_db()
 
@@ -57,7 +58,7 @@ async def upload_file(
 
     logger.info("File saved: %s (%d bytes)", file_path, len(content))
 
-    # Create file document
+    # Create file document with 'processing' status
     file_doc = {
         "id": file_id,
         "user_id": user_id,
@@ -76,13 +77,44 @@ async def upload_file(
     # Insert to database
     await db.files.insert_one(file_doc)
 
-    # Process document (extract text, index to Qdrant)
-    try:
-        chunk_count = await processor.process_and_index_document(
+    # Schedule background processing (non-blocking)
+    asyncio.create_task(
+        _process_file_background(
             file_id=file_id,
             file_path=str(file_path),
             user_id=user_id,
             filename=filename,
+        )
+    )
+
+    # Return immediately - client sees 'processing' status
+    return file_doc
+
+
+async def _process_file_background(
+    file_id: str,
+    file_path: str,
+    user_id: str,
+    filename: str,
+) -> None:
+    """
+    Background task to process and index document.
+
+    Runs CPU-bound work in thread pool to avoid blocking event loop.
+    Updates file status in DB when complete.
+    """
+    db = get_db()
+    loop = asyncio.get_event_loop()
+
+    try:
+        # Run CPU-intensive processing in thread pool
+        chunk_count = await loop.run_in_executor(
+            None,  # Uses default ThreadPoolExecutor
+            _process_document_sync,
+            file_id,
+            file_path,
+            user_id,
+            filename,
         )
 
         # Update status to ready
@@ -90,8 +122,7 @@ async def upload_file(
             {"id": file_id},
             {"$set": {"status": "ready", "chunk_count": chunk_count}},
         )
-        file_doc["status"] = "ready"
-        file_doc["chunk_count"] = chunk_count
+        logger.info("File %s processed successfully: %d chunks", file_id, chunk_count)
 
     except Exception as e:
         logger.error("File processing failed for %s: %s", file_id, e)
@@ -99,10 +130,71 @@ async def upload_file(
             {"id": file_id},
             {"$set": {"status": "error", "error_message": str(e)}},
         )
-        file_doc["status"] = "error"
-        file_doc["error_message"] = str(e)
 
-    return file_doc
+
+def _process_document_sync(
+    file_id: str,
+    file_path: str,
+    user_id: str,
+    filename: str,
+) -> int:
+    """
+    Synchronous wrapper for document processing.
+
+    This runs in a thread pool and handles CPU-bound operations:
+    - Text extraction (Docling/EasyOCR)
+    - Chunking
+    - Embedding generation
+    - Qdrant indexing
+    """
+    # Import here to avoid async context issues
+    from langchain_core.documents import Document as LCDocument
+    from langchain_openai import OpenAIEmbeddings
+    from langchain_qdrant import QdrantVectorStore
+
+    # 1. Extract text (CPU-intensive)
+    logger.info("Extracting text from: %s", filename)
+    text = processor.extract_text_with_docling(file_path)
+
+    if not text:
+        raise ValueError(f"No text extracted from {filename}")
+
+    # 2. Chunk text
+    chunks = processor.chunk_text(text)
+    if not chunks:
+        raise ValueError(f"No chunks created from {filename}")
+
+    logger.info("Created %d chunks from %s", len(chunks), filename)
+
+    # 3. Index to Qdrant (I/O + some CPU for embeddings)
+    collection_name = processor.get_collection_name(user_id)
+    embeddings = OpenAIEmbeddings(
+        model=processor.EMBEDDING_MODEL,
+        api_key=os.environ.get("OPENAI_API_KEY"),
+    )
+
+    documents = [
+        LCDocument(
+            page_content=chunk,
+            metadata={
+                "file_id": file_id,
+                "user_id": user_id,
+                "filename": filename,
+                "chunk_index": i,
+            },
+        )
+        for i, chunk in enumerate(chunks)
+    ]
+
+    QdrantVectorStore.from_documents(
+        documents=documents,
+        embedding=embeddings,
+        collection_name=collection_name,
+        url=processor.QDRANT_URL,
+    )
+
+    logger.info("Indexed %d chunks to collection %s", len(chunks), collection_name)
+    return len(chunks)
 
 
 async def list_files(

@@ -1,6 +1,6 @@
 # Frontend Architecture
 
-> React + Vite + Tailwind. Xem [BACKEND.md](./BACKEND.md) cho API endpoints.
+> React + Vite + Tailwind. See [BACKEND.md](./BACKEND.md) for API endpoints.
 
 ---
 

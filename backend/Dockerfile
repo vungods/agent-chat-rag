@@ -17,5 +17,8 @@ COPY . .
 # Create uploads directory
 RUN mkdir -p /app/data/uploads
 
+# Pre-download EasyOCR models during build (not at runtime)
+RUN python -c "import easyocr; easyocr.Reader(['en'], gpu=False)"
+
 # Default command
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -6,13 +6,14 @@ export function ProviderSelector() {
         model, setModel,
         availableProviders,
         loadingModels,
+        loadingPreference,
     } = useApp()
 
     // Find current provider data
     const currentProvider = availableProviders.find(p => p.provider === provider)
     const models = currentProvider?.models || []
 
-    if (loadingModels) {
+    if (loadingModels || loadingPreference) {
         return (
             <div className="flex items-center gap-2 text-gray-400 text-sm">
                 <span className="animate-pulse">Loading models...</span>

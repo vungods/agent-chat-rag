@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth, getAuthHeader } from '../contexts/AuthContext'
 import { config } from '../config'
 
@@ -14,17 +14,21 @@ export interface FileDocument {
     created_at: string
 }
 
+// Polling interval when files are processing
+const POLL_INTERVAL_MS = 3000
+
 export function useFiles() {
     const { token } = useAuth()
     const [files, setFiles] = useState<FileDocument[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+    const pollIntervalRef = useRef<number | null>(null)
 
-    const fetchFiles = useCallback(async () => {
+    const fetchFiles = useCallback(async (silent = false) => {
         if (!token) return
 
         try {
-            setLoading(true)
+            if (!silent) setLoading(true)
             const res = await fetch(`${config.apiUrl}/files`, {
                 headers: getAuthHeader(token),
             })
@@ -35,7 +39,7 @@ export function useFiles() {
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to fetch files')
         } finally {
-            setLoading(false)
+            if (!silent) setLoading(false)
         }
     }, [token])
 
@@ -97,6 +101,36 @@ export function useFiles() {
             fetchFiles()
         }
     }, [token, fetchFiles])
+
+    // Auto-poll when files are processing
+    useEffect(() => {
+        const hasProcessingFiles = files.some(f =>
+            f.status === 'processing' || f.status === 'indexing' || f.status === 'uploading'
+        )
+
+        if (hasProcessingFiles) {
+            // Start polling
+            if (!pollIntervalRef.current) {
+                pollIntervalRef.current = window.setInterval(() => {
+                    fetchFiles(true) // Silent refresh (no loading spinner)
+                }, POLL_INTERVAL_MS)
+            }
+        } else {
+            // Stop polling when no files are processing
+            if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current)
+                pollIntervalRef.current = null
+            }
+        }
+
+        // Cleanup on unmount
+        return () => {
+            if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current)
+                pollIntervalRef.current = null
+            }
+        }
+    }, [files, fetchFiles])
 
     return {
         files,
