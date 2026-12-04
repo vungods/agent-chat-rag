@@ -39,8 +39,8 @@ https://github.com/user-attachments/assets/7862bb6d-1294-46b8-8ae6-fd3a76b22c43
 ### Step 1: Clone Repository
 
 ```bash
-git clone https://github.com/vungods/iiinc-takehome-assignment.git
-cd iiinc-takehome-assignment
+git clone https://github.com/vungods/agent-chat-rag.git
+cd agent-chat-rag
 ```
 
 ### Step 2: Configure Environment
